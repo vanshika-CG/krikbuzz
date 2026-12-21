@@ -1,25 +1,22 @@
+
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
-
+import { scorePredictions } from "../services/predictionService.js";
 import { broadcastBall } from "../sockets/socketHandler.js";
 
-let simulationTimer = null;
+const simulationTimers = new Map();
 let simulationQueue = Promise.resolve();
 
-const random = (min, max) => {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-};
+const random = (min, max) =>
+  Math.floor(Math.random() * (max - min + 1)) + min;
 
-// Generate one cricket delivery.
-const generateOneBall  = async (matchId) => {
+const generateOneBall = async (matchId) => {
   const match = await Match.findOne({ matchId });
 
   if (!match || match.status !== "live") {
     throw new Error("Live match not found");
   }
-  
 
-  // Generate delivery outcome.
   const outcome = Math.random();
 
   let batsmanRuns = 0;
@@ -44,7 +41,6 @@ const generateOneBall  = async (matchId) => {
     batsmanRuns = 6;
   }
 
-  // Occasionally generate extras.
   const extraChance = Math.random();
 
   if (extraChance < 0.03) {
@@ -60,27 +56,20 @@ const generateOneBall  = async (matchId) => {
     extras = random(1, 2);
   }
 
-  // Avoid a wicket on an illegal delivery in this simple simulator.
-  if (!legal) {
-    wicket = false;
-  }
+  if (!legal) wicket = false;
 
   const totalRuns = batsmanRuns + extras;
 
-  // Atomically reserve the next sequence number.
+  // Reserve sequence and lock the current over atomically.
   const reservedMatch = await Match.findOneAndUpdate(
+    { matchId, status: "live" },
     {
-      matchId,
-      status: "live"
-    },
-    {
-      $inc: {
-        nextSeq: 1
+      $inc: { nextSeq: 1 },
+      $addToSet: {
+        startedOvers: `${match.innings}:${match.currentOver}`
       }
     },
-    {
-      new: false
-    }
+    { new: false }
   );
 
   if (!reservedMatch) {
@@ -88,14 +77,14 @@ const generateOneBall  = async (matchId) => {
   }
 
   const seq = reservedMatch.nextSeq;
-
   const over = reservedMatch.currentOver;
+  const innings = reservedMatch.innings;
   const ballNumber = reservedMatch.legalBallsInOver + 1;
 
   const ball = await Ball.create({
     matchId,
     seq,
-    innings: reservedMatch.innings,
+    innings,
     over,
     ball: ballNumber,
     runs: totalRuns,
@@ -106,7 +95,6 @@ const generateOneBall  = async (matchId) => {
     legal
   });
 
-  // Update persistent match state.
   const nextLegalCount = legal
     ? reservedMatch.legalBallsInOver + 1
     : reservedMatch.legalBallsInOver;
@@ -122,45 +110,65 @@ const generateOneBall  = async (matchId) => {
       },
       $set: {
         legalBallsInOver: overCompleted ? 0 : nextLegalCount,
-        currentOver: overCompleted
-          ? over + 1
-          : over
+        currentOver: overCompleted ? over + 1 : over
       }
     }
   );
 
+  // Score predictions only after the over is completed.
+  if (overCompleted) {
+    await scorePredictions(matchId, innings, over);
+  }
+
   const ballData = ball.toObject();
 
-  // Broadcast immediately after persistence.
   await broadcastBall(matchId, ballData);
 
   return ballData;
 };
 
-// Queue deliveries so the simulator doesn't generate overlapping balls.
-export const startSimulator = (matchId) => {
-  if (simulationTimer) return;
+// Manual delivery.
+export const simulateOneBall = (matchId) => {
+  const task = simulationQueue
+    .catch(() => {}) // Recover from a previous failed task.
+    .then(() => generateOneBall(matchId));
 
-  console.log("Cricket simulator started");
+  simulationQueue = task.catch(() => {});
 
-  simulationTimer = setInterval(() => {
-  simulateOneBall(matchId).catch((error) => {
-    console.error("Simulator error:", error.message);
-  });
-}, 2500);
+  return task;
 };
 
-export const stopSimulator = () => {
-  if (simulationTimer) {
-    clearInterval(simulationTimer);
-    simulationTimer = null;
+// Start automatic simulation.
+export const startSimulator = (matchId, interval = 2500) => {
+  if (simulationTimers.has(matchId)) {
+    return;
+  }
+
+  console.log(`Simulator started for ${matchId}`);
+
+  const timer = setInterval(() => {
+    simulateOneBall(matchId).catch((error) => {
+      console.error("Simulator error:", error.message);
+    });
+  }, interval);
+
+  simulationTimers.set(matchId, timer);
+};
+
+// Stop automatic simulation.
+export const stopSimulator = (matchId) => {
+  const timer = simulationTimers.get(matchId);
+
+  if (timer) {
+    clearInterval(timer);
+    simulationTimers.delete(matchId);
+    console.log(`Simulator stopped for ${matchId}`);
   }
 };
 
-export const simulateOneBall = (matchId) => {
-  simulationQueue = simulationQueue.then(
-    () => generateOneBall(matchId)
-  );
-
-  return simulationQueue;
+// Stop all simulators.
+export const stopAllSimulators = () => {
+  for (const matchId of simulationTimers.keys()) {
+    stopSimulator(matchId);
+  }
 };

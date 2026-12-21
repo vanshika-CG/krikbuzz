@@ -1,62 +1,72 @@
 import mongoose from "mongoose";
 
 const matchSchema = new mongoose.Schema(
-  {
-    matchId: {
-      type: String,
-      required: true,
-      unique: true
-    },
+    {
+        matchId: {
+            type: String,
+            required: true,
+            unique: true
+        },
 
-    team1: {
-      type: String,
-      default: "India"
-    },
+        team1: {
+            type: String,
+            default: "India"
+        },
 
-    team2: {
-      type: String,
-      default: "Australia"
-    },
+        team2: {
+            type: String,
+            default: "Australia"
+        },
 
-    status: {
-      type: String,
-      enum: ["live", "completed"],
-      default: "live"
-    },
+        status: {
+            type: String,
+            enum: ["live", "completed"],
+            default: "live"
+        },
 
-    innings: {
-      type: Number,
-      default: 1
-    },
+        innings: {
+            type: Number,
+            default: 1
+        },
 
-    totalRuns: {
-      type: Number,
-      default: 0
-    },
+        startedOvers: {
+            type: [String],
+            default: []
+        },
 
-    wickets: {
-      type: Number,
-      default: 0
-    },
+        predictionLockVersion: {
+            type: Number,
+            default: 0
+        },
 
-    currentOver: {
-      type: Number,
-      default: 1
-    },
+        totalRuns: {
+            type: Number,
+            default: 0
+        },
 
-    legalBallsInOver: {
-      type: Number,
-      default: 0
-    },
+        wickets: {
+            type: Number,
+            default: 0
+        },
 
-    nextSeq: {
-      type: Number,
-      default: 1
+        currentOver: {
+            type: Number,
+            default: 1
+        },
+
+        legalBallsInOver: {
+            type: Number,
+            default: 0
+        },
+
+        nextSeq: {
+            type: Number,
+            default: 1
+        }
+    },
+    {
+        timestamps: true
     }
-  },
-  {
-    timestamps: true
-  }
 );
 
 const Match = mongoose.model("Match", matchSchema);

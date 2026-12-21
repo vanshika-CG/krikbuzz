@@ -13,6 +13,8 @@ import Match from "./models/Match.js";
 import authRoutes from "./routes/authRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
 
+import predictionRoutes from "./routes/predictionRoutes.js";
+
 import { initializeSocket } from "./sockets/socketHandler.js";
 import { startSimulator } from "./simulator/ballSimulator.js";
 
@@ -40,6 +42,7 @@ app.get("/api/health", (req, res) => {
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
+app.use("/api/matches", predictionRoutes);
 
 // Create demo match if it doesn't exist.
 const initializeDemoMatch = async () => {
@@ -107,7 +110,7 @@ const startServer = async () => {
       console.log(`Server running on port ${PORT}`);
 
       // Start the always-live demo match.
-      startSimulator("demo");
+    //   startSimulator("demo");
     });
 
   } catch (error) {
