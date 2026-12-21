@@ -2,6 +2,7 @@ import express from "express";
 
 import { protect } from "../middleware/authMiddleware.js";
 import { chatRateLimit } from "../middleware/chatRateLimit.js";
+import { askMatch } from "../controllers/askController.js";
 
 import {
   sendChatMessage,
@@ -10,6 +11,7 @@ import {
 
 const router = express.Router();
 
+router.post("/:id/ask", protect, askMatch);
 router.post("/:id/chat", protect, chatRateLimit, sendChatMessage);
 router.get("/:id/chat", protect, getChatMessages);
 

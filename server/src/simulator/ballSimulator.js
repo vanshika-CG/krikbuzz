@@ -3,6 +3,7 @@ import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { scorePredictions } from "../services/predictionService.js";
 import { broadcastBall } from "../sockets/socketHandler.js";
+import { processBallCommentary } from "../services/commentaryService.js";
 
 const simulationTimers = new Map();
 let simulationQueue = Promise.resolve();
@@ -120,11 +121,15 @@ const generateOneBall = async (matchId) => {
     await scorePredictions(matchId, innings, over);
   }
 
-  const ballData = ball.toObject();
+const ballData = ball.toObject();
 
-  await broadcastBall(matchId, ballData);
+// Broadcast score immediately.
+await broadcastBall(matchId, ballData);
 
-  return ballData;
+// Generate AI commentary in the background.
+processBallCommentary(ball._id, matchId);
+
+return ballData;
 };
 
 // Manual delivery.

@@ -128,3 +128,12 @@ export const broadcastChat = (matchId, message) => {
     ...message
   });
 };
+
+export const broadcastCommentary = (matchId, data) => {
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("commentary", {
+    type: "commentary",
+    ...data
+  });
+};
