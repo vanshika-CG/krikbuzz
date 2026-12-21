@@ -1,3 +1,4 @@
+
 import { Server } from "socket.io";
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
@@ -5,7 +6,6 @@ import Ball from "../models/Ball.js";
 let io;
 
 export const initializeSocket = (server) => {
-
   io = new Server(server, {
     cors: {
       origin: process.env.CLIENT_URL || "http://localhost:3000",
@@ -37,13 +37,11 @@ export const initializeSocket = (server) => {
 
       const room = `match:${matchId}`;
 
-      // Join before reading history so new events can be buffered.
       await socket.join(room);
 
       socket.data.replaying = true;
       socket.data.pending = [];
 
-      // Fetch missed balls in sequence order.
       const missedBalls = await Ball.find({
         matchId,
         seq: { $gt: lastSeq }
@@ -60,7 +58,6 @@ export const initializeSocket = (server) => {
         lastDelivered = ball.seq;
       }
 
-      // Send live events that arrived during history replay.
       const pending = socket.data.pending.sort(
         (a, b) => a.seq - b.seq
       );
@@ -97,7 +94,7 @@ export const initializeSocket = (server) => {
   return io;
 };
 
-// Broadcast to all fans, buffering events for clients replaying history.
+// Broadcast live cricket balls.
 export const broadcastBall = async (matchId, ball) => {
   if (!io) return;
 
@@ -122,5 +119,12 @@ export const broadcastBall = async (matchId, ball) => {
   }
 };
 
+// Broadcast approved chat messages.
+export const broadcastChat = (matchId, message) => {
+  if (!io) return;
 
-import { Server as SocketIOServer } from "socket.io";
+  io.to(`match:${matchId}`).emit("chat", {
+    type: "chat",
+    ...message
+  });
+};

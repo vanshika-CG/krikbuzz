@@ -10,6 +10,8 @@ import connectDB from "./config/db.js";
 import User from "./models/User.js";
 import Match from "./models/Match.js";
 
+import chatRoutes from "./routes/chatRoutes.js";
+
 import authRoutes from "./routes/authRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
 
@@ -43,6 +45,7 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
 app.use("/api/matches", predictionRoutes);
+app.use("/api/matches", chatRoutes);
 
 // Create demo match if it doesn't exist.
 const initializeDemoMatch = async () => {
