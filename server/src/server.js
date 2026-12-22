@@ -105,7 +105,7 @@ const startServer = async () => {
     await initializeDemoMatch();
     await initializeAdmin();
 
-    initializeSocket(server);
+    await initializeSocket(server);
 
     const PORT = process.env.PORT || 5000;
 
@@ -113,7 +113,7 @@ const startServer = async () => {
       console.log(`Server running on port ${PORT}`);
 
       // Start the always-live demo match.
-    //   startSimulator("demo");
+      //   startSimulator("demo");
     });
 
   } catch (error) {

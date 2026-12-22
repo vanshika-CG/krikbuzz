@@ -2,10 +2,43 @@
 import { Server } from "socket.io";
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
+import { createClient } from "redis";
+import { createAdapter } from "@socket.io/redis-adapter";
 
 let io;
 
-export const initializeSocket = (server) => {
+let redisPub;
+let redisSub;
+
+export const initializeSocket = async (server) => {
+  const redisUrl = process.env.REDIS_URL;
+
+  if (!redisUrl) {
+    throw new Error("REDIS_URL is missing from .env");
+  }
+
+  // Create Redis publisher and subscriber
+  redisPub = createClient({ url: redisUrl });
+  redisSub = redisPub.duplicate();
+
+  redisPub.on("error", (err) => {
+    console.error("Redis Publisher Error:", err.message);
+  });
+
+  redisSub.on("error", (err) => {
+    console.error("Redis Subscriber Error:", err.message);
+  });
+
+  // Connect both Redis clients
+  await Promise.all([
+    redisPub.connect(),
+    redisSub.connect()
+  ]);
+
+  console.log("Redis Publisher connected");
+  console.log("Redis Subscriber connected");
+
+  // Initialize Socket.IO
   io = new Server(server, {
     cors: {
       origin: process.env.CLIENT_URL || "http://localhost:3000",
@@ -13,10 +46,12 @@ export const initializeSocket = (server) => {
     }
   });
 
+  // Enable Redis adapter
+  io.adapter(createAdapter(redisPub, redisSub));
+
   io.on("connection", async (socket) => {
     try {
       const { matchId, since = "0" } = socket.handshake.query;
-
       const lastSeq = Number(since);
 
       if (
@@ -36,7 +71,6 @@ export const initializeSocket = (server) => {
       }
 
       const room = `match:${matchId}`;
-
       await socket.join(room);
 
       socket.data.replaying = true;
