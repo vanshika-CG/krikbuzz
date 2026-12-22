@@ -16,25 +16,28 @@ router.get("/", getMatches);
 router.get("/:id/balls", getBalls);
 
 // Admin-only manual simulation
-router.post(
-  "/:id/simulate",
-  protect,
-  adminOnly,
-  async (req, res) => {
-    try {
-      const ball = await simulateOneBall(req.params.id);
+router.post("/:id/simulate", protect, adminOnly, async (req, res) => {
+  try {
+    const ball = await simulateOneBall(req.params.id);
 
-      res.status(201).json({
-        message: "Ball generated",
-        ball
-      });
-
-    } catch (error) {
-      res.status(500).json({
-        message: error.message
+    if (!ball) {
+      return res.status(409).json({
+        message: "Another server is currently generating a ball. Try again."
       });
     }
+
+    return res.status(201).json({
+      message: "Ball generated successfully",
+      ball
+    });
+
+  } catch (error) {
+    console.error("Simulation route error:", error.message);
+
+    return res.status(500).json({
+      message: "Unable to generate ball"
+    });
   }
-);
+});
 
 export default router;

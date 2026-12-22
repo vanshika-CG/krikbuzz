@@ -171,3 +171,64 @@ export const broadcastCommentary = (matchId, data) => {
     ...data
   });
 };
+
+
+// Acquire distributed simulator lock.
+export const acquireSimulationLock = async (matchId, token) => {
+  if (!redisPub?.isReady) {
+    throw new Error("Redis is not connected");
+  }
+
+  const result = await redisPub.set(
+    `simulation:lock:${matchId}`,
+    token,
+    {
+      NX: true,
+      PX: 60000
+    }
+  );
+
+  return result === "OK";
+};
+
+// Renew lock only if this server still owns it.
+export const renewSimulationLock = async (matchId, token) => {
+  if (!redisPub?.isReady) {
+    return false;
+  }
+
+  const script = `
+    if redis.call("GET", KEYS[1]) == ARGV[1] then
+      return redis.call("PEXPIRE", KEYS[1], 60000)
+    else
+      return 0
+    end
+  `;
+
+  const result = await redisPub.eval(script, {
+    keys: [`simulation:lock:${matchId}`],
+    arguments: [token]
+  });
+
+  return result === 1;
+};
+
+// Release lock only if this server owns it.
+export const releaseSimulationLock = async (matchId, token) => {
+  if (!redisPub?.isReady) {
+    return;
+  }
+
+  const script = `
+    if redis.call("GET", KEYS[1]) == ARGV[1] then
+      return redis.call("DEL", KEYS[1])
+    else
+      return 0
+    end
+  `;
+
+  await redisPub.eval(script, {
+    keys: [`simulation:lock:${matchId}`],
+    arguments: [token]
+  });
+};
