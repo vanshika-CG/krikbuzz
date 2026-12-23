@@ -1,10 +1,84 @@
 import axios from "axios";
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+export const TOKEN_KEY = "krikbuzz_token";
+export const USER_KEY = "krikbuzz_user";
+
+let unauthorizedHandler = null;
+
+export const setUnauthorizedHandler = (handler) => {
+  unauthorizedHandler = handler;
+};
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
+  timeout: 25000,
 });
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || "";
+    const isAuthEndpoint =
+      url.includes("/auth/login") || url.includes("/auth/signup");
+
+    if (status === 401 && !isAuthEndpoint && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+
+    return Promise.reject(error);
+  }
+);
+
+export const getErrorMessage = (error, fallback = "Something went wrong.") => {
+  return (
+    error?.response?.data?.message ||
+    (error?.code === "ECONNABORTED"
+      ? "Request timed out. Please try again."
+      : error?.message) ||
+    fallback
+  );
+};
+
+// Convenience API helpers matching backend routes
+export const healthApi = () => api.get("/health");
+export const loginApi = (payload) => api.post("/auth/login", payload);
+export const signupApi = (payload) => api.post("/auth/signup", payload);
+
+export const getMatchesApi = () => api.get("/matches");
+export const createMatchApi = (payload) => api.post("/matches", payload);
+export const getBallsApi = (matchId, since = 0) =>
+  api.get(`/matches/${encodeURIComponent(matchId)}/balls`, {
+    params: { since },
+  });
+export const simulateBallApi = (matchId) =>
+  api.post(`/matches/${encodeURIComponent(matchId)}/simulate`);
+
+export const createPredictionApi = (matchId, payload) =>
+  api.post(`/matches/${encodeURIComponent(matchId)}/predictions`, payload);
+export const getLeaderboardApi = (matchId) =>
+  api.get(`/matches/${encodeURIComponent(matchId)}/leaderboard`);
+
+export const getChatMessagesApi = (matchId) =>
+  api.get(`/matches/${encodeURIComponent(matchId)}/chat`);
+export const sendChatMessageApi = (matchId, text) =>
+  api.post(`/matches/${encodeURIComponent(matchId)}/chat`, { text });
+
+export const askMatchApi = (matchId, question) =>
+  api.post(`/matches/${encodeURIComponent(matchId)}/ask`, { question });
 
 export default api;
