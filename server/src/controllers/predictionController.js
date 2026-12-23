@@ -5,22 +5,7 @@ import Match from "../models/Match.js";
 
 export const createPrediction = async (req, res) => {
   const { innings, over, bucket } = req.body;
-
   const { id } = req.params;
-
-  const allowedBuckets = ["0-5", "6-10", "11+"];
-
-  if (
-    !Number.isInteger(innings) ||
-    !Number.isInteger(over) ||
-    innings < 1 ||
-    over < 1 ||
-    !allowedBuckets.includes(bucket)
-  ) {
-    return res.status(400).json({
-      message: "Invalid prediction details"
-    });
-  }
 
   const session = await mongoose.startSession();
 
@@ -31,7 +16,7 @@ export const createPrediction = async (req, res) => {
       const match = await Match.findOne({
         matchId: id,
         status: "live",
-        innings
+        innings,
       }).session(session);
 
       if (!match) {
@@ -40,14 +25,12 @@ export const createPrediction = async (req, res) => {
 
       // During an active over, predict the next over.
       // Before an over starts, predict that over.
-      const currentKey = `${innings}:${match.currentOver}`;
+      const currentOver = Math.max(1, match.currentOver || 1);
+      const currentKey = `${innings}:${currentOver}`;
 
-      const overAlreadyStarted =
-        match.startedOvers.includes(currentKey);
+      const overAlreadyStarted = match.startedOvers.includes(currentKey);
 
-      const targetOver = overAlreadyStarted
-        ? match.currentOver + 1
-        : match.currentOver;
+      const targetOver = overAlreadyStarted ? currentOver + 1 : currentOver;
 
       if (over !== targetOver) {
         throw new Error("OVER_NOT_OPEN");
@@ -60,17 +43,17 @@ export const createPrediction = async (req, res) => {
           status: "live",
           innings,
           startedOvers: {
-            $ne: `${innings}:${over}`
-          }
+            $ne: `${innings}:${over}`,
+          },
         },
         {
           $inc: {
-            predictionLockVersion: 1
-          }
+            predictionLockVersion: 1,
+          },
         },
         {
           new: true,
-          session
+          session,
         }
       );
 
@@ -85,8 +68,8 @@ export const createPrediction = async (req, res) => {
             userId: req.user._id,
             innings,
             over,
-            bucket
-          }
+            bucket,
+          },
         ],
         { session }
       );
@@ -96,100 +79,132 @@ export const createPrediction = async (req, res) => {
 
     return res.status(201).json({
       message: "Prediction submitted successfully",
-      prediction: result
+      prediction: result,
     });
-
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
-        message: "You have already predicted for this over"
+        message: "You have already predicted for this over",
       });
     }
 
     const messages = {
       MATCH_NOT_FOUND: [404, "Live match not found"],
       OVER_NOT_OPEN: [400, "This over is not open for predictions"],
-      OVER_LOCKED: [409, "Predictions are locked for this over"]
+      OVER_LOCKED: [409, "Predictions are locked for this over"],
     };
 
     const mapped = messages[error.message];
 
     return res.status(mapped?.[0] || 500).json({
-      message: mapped?.[1] || error.message
+      message: mapped?.[1] || error.message,
     });
   } finally {
     await session.endSession();
   }
 };
 
+// GET LOGGED-IN USER'S PREDICTIONS FOR A MATCH
+export const getMyPredictions = async (req, res) => {
+  try {
+    const predictions = await Prediction.find({
+      matchId: req.params.id,
+      userId: req.user._id,
+    })
+      .sort({ innings: -1, over: -1 })
+      .lean();
+
+    return res.json({ predictions });
+  } catch (error) {
+    return res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+const aggregateLeaderboard = async (matchFilter = {}) => {
+  return Prediction.aggregate([
+    {
+      $match: {
+        ...matchFilter,
+        scored: true,
+      },
+    },
+    {
+      $group: {
+        _id: "$userId",
+        totalPoints: {
+          $sum: "$points",
+        },
+        correctPredictions: {
+          $sum: {
+            $cond: [{ $eq: ["$points", 10] }, 1, 0],
+          },
+        },
+        totalPredictions: {
+          $sum: 1,
+        },
+      },
+    },
+    {
+      $sort: {
+        totalPoints: -1,
+        correctPredictions: -1,
+      },
+    },
+    {
+      $limit: 50,
+    },
+    {
+      $lookup: {
+        from: "users",
+        localField: "_id",
+        foreignField: "_id",
+        as: "user",
+      },
+    },
+    {
+      $unwind: "$user",
+    },
+    {
+      $project: {
+        _id: 0,
+        userId: "$_id",
+        name: "$user.name",
+        totalPoints: 1,
+        correctPredictions: 1,
+        totalPredictions: 1,
+      },
+    },
+  ]);
+};
+
 export const getLeaderboard = async (req, res) => {
   try {
-    const leaderboard = await Prediction.aggregate([
-      {
-        $match: {
-          matchId: req.params.id,
-          scored: true
-        }
-      },
-      {
-        $group: {
-          _id: "$userId",
-          totalPoints: {
-            $sum: "$points"
-          },
-          correctPredictions: {
-            $sum: {
-              $cond: [
-                { $eq: ["$points", 10] },
-                1,
-                0
-              ]
-            }
-          },
-          totalPredictions: {
-            $sum: 1
-          }
-        }
-      },
-      {
-        $sort: {
-          totalPoints: -1,
-          correctPredictions: -1
-        }
-      },
-      {
-        $limit: 50
-      },
-      {
-        $lookup: {
-          from: "users",
-          localField: "_id",
-          foreignField: "_id",
-          as: "user"
-        }
-      },
-      {
-        $unwind: "$user"
-      },
-      {
-        $project: {
-          _id: 0,
-          userId: "$_id",
-          name: "$user.name",
-          totalPoints: 1,
-          correctPredictions: 1,
-          totalPredictions: 1
-        }
-      }
-    ]);
-
-    res.json({
-      leaderboard
+    const leaderboard = await aggregateLeaderboard({
+      matchId: req.params.id,
     });
 
+    res.json({
+      leaderboard,
+    });
   } catch (error) {
     res.status(500).json({
-      message: error.message
+      message: error.message,
+    });
+  }
+};
+
+export const getGlobalLeaderboard = async (req, res) => {
+  try {
+    const leaderboard = await aggregateLeaderboard({});
+
+    res.json({
+      leaderboard,
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: error.message,
     });
   }
 };

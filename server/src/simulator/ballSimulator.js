@@ -1,95 +1,92 @@
-
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { scorePredictions } from "../services/predictionService.js";
 import { processBallCommentary } from "../services/commentaryService.js";
+import {
+  getTeamPlayers,
+  getBowlersForTeam,
+  rollBallOutcome,
+} from "../utils/cricketHelpers.js";
 
 import { randomUUID } from "node:crypto";
 
 import {
   broadcastBall,
+  broadcastMatchUpdate,
+  broadcastOverScored,
   acquireSimulationLock,
-    renewSimulationLock,
-  releaseSimulationLock
+  renewSimulationLock,
+  releaseSimulationLock,
 } from "../sockets/socketHandler.js";
 
 const simulationTimers = new Map();
 let simulationQueue = Promise.resolve();
 
-const random = (min, max) =>
-  Math.floor(Math.random() * (max - min + 1)) + min;
-
+const getInningsTeams = (match) => {
+  const isSecond = (match.innings || 1) === 2;
+  return {
+    battingTeam: isSecond ? match.team2 : match.team1,
+    bowlingTeam: isSecond ? match.team1 : match.team2,
+  };
+};
 
 const generateOneBall = async (matchId) => {
   const session = await Match.startSession();
 
   let ballData;
   let predictionData = null;
+  let updatedMatchSummary = null;
+  let matchCompleted = false;
 
   try {
     await session.withTransaction(async () => {
       const match = await Match.findOne({
         matchId,
-        status: "live"
+        status: "live",
       }).session(session);
 
       if (!match) {
-        throw new Error("Live match not found");
+        throw new Error("LIVE_MATCH_NOT_FOUND");
       }
 
-      const outcome = Math.random();
+      const maxOvers = Math.max(1, match.maxOvers || 20);
+      const { battingTeam, bowlingTeam } = getInningsTeams(match);
+      const battingSquad = getTeamPlayers(battingTeam);
+      const bowlingAttack = getBowlersForTeam(bowlingTeam);
 
-      let batsmanRuns = 0;
-      let extras = 0;
-      let extraType = "none";
-      let legal = true;
-      let wicket = false;
-
-      if (outcome < 0.04) {
-        wicket = true;
-      } else if (outcome < 0.30) {
-        batsmanRuns = 0;
-      } else if (outcome < 0.55) {
-        batsmanRuns = 1;
-      } else if (outcome < 0.70) {
-        batsmanRuns = 2;
-      } else if (outcome < 0.80) {
-        batsmanRuns = 3;
-      } else if (outcome < 0.94) {
-        batsmanRuns = 4;
-      } else {
-        batsmanRuns = 6;
+      // Initialize batter/bowler for legacy matches created before roster tracking
+      if (!match.striker) match.striker = battingSquad[0];
+      if (!match.nonStriker) match.nonStriker = battingSquad[1];
+      if (!match.bowler) {
+        const bowlerIdx = Math.max(0, (match.currentOver - 1) % bowlingAttack.length);
+        match.bowler = bowlingAttack[bowlerIdx];
       }
 
-      const extraChance = Math.random();
-
-      if (extraChance < 0.03) {
-        extraType = "wide";
-        extras = 1;
-        legal = false;
-      } else if (extraChance < 0.05) {
-        extraType = "no-ball";
-        extras = 1;
-        legal = false;
-      } else if (extraChance < 0.07) {
-        extraType = "bye";
-        extras = random(1, 2);
-      }
-
-      if (!legal) wicket = false;
-
-      const totalRuns = batsmanRuns + extras;
+      const {
+        batsmanRuns,
+        extras,
+        extraType,
+        legal,
+        wicket,
+        dismissalType,
+        totalRuns,
+      } = rollBallOutcome();
 
       const seq = match.nextSeq;
-      const over = match.currentOver;
-      const innings = match.innings;
-      const ballNumber = match.legalBallsInOver + 1;
+      const over = Math.max(1, match.currentOver || 1);
+      const innings = match.innings || 1;
+      const ballNumber = legal
+        ? match.legalBallsInOver + 1
+        : Math.min(6, match.legalBallsInOver + 1);
+
+      const batter = match.striker;
+      const bowler = match.bowler;
 
       const nextLegalCount = legal
         ? match.legalBallsInOver + 1
         : match.legalBallsInOver;
 
-      const overCompleted = nextLegalCount === 6;
+      const overCompleted = legal && nextLegalCount === 6;
 
       const ball = new Ball({
         matchId,
@@ -102,7 +99,10 @@ const generateOneBall = async (matchId) => {
         extras,
         extraType,
         wicket,
-        legal
+        dismissalType,
+        batter,
+        bowler,
+        legal,
       });
 
       await ball.save({ session });
@@ -110,40 +110,129 @@ const generateOneBall = async (matchId) => {
       match.nextSeq += 1;
       match.totalRuns += totalRuns;
       match.wickets += wicket ? 1 : 0;
-
-      match.legalBallsInOver = overCompleted
-        ? 0
-        : nextLegalCount;
-
-      match.currentOver = overCompleted
-        ? over + 1
-        : over;
-
       match.startedOvers.addToSet(`${innings}:${over}`);
+
+      // Rotate strike on odd runs scored off bat or byes/leg-byes
+      const runningRuns = extraType === "wide" ? 0 : batsmanRuns + (extraType === "bye" || extraType === "leg-bye" ? extras : 0);
+      if (wicket) {
+        const nextIdx = match.nextBatterIndex ?? 2;
+        if (nextIdx < battingSquad.length) {
+          match.striker = battingSquad[nextIdx];
+          match.nextBatterIndex = nextIdx + 1;
+        }
+      } else if (runningRuns % 2 === 1) {
+        const temp = match.striker;
+        match.striker = match.nonStriker;
+        match.nonStriker = temp;
+      }
+
+      const allOut = match.wickets >= 10;
+      const oversExhausted = overCompleted && over >= maxOvers;
+      const targetChased =
+        innings === 2 &&
+        typeof match.target === "number" &&
+        match.totalRuns >= match.target;
+
+      if (overCompleted || allOut || targetChased) {
+        predictionData = { innings, over };
+      }
+
+      if (innings === 1 && (allOut || oversExhausted)) {
+        // Switch cleanly to 2nd innings
+        match.firstInningsRuns = match.totalRuns;
+        match.target = match.totalRuns + 1;
+        match.innings = 2;
+        match.totalRuns = 0;
+        match.wickets = 0;
+        match.currentOver = 1;
+        match.legalBallsInOver = 0;
+
+        const nextBattingSquad = getTeamPlayers(match.team2);
+        const nextBowlingAttack = getBowlersForTeam(match.team1);
+        match.striker = nextBattingSquad[0];
+        match.nonStriker = nextBattingSquad[1];
+        match.nextBatterIndex = 2;
+        match.bowler = nextBowlingAttack[0];
+      } else if (innings === 2 && (targetChased || allOut || oversExhausted)) {
+        match.status = "completed";
+        match.legalBallsInOver = overCompleted ? 0 : nextLegalCount;
+        match.currentOver = overCompleted ? over : over;
+        matchCompleted = true;
+
+        if (targetChased) {
+          const wicketsLeft = Math.max(0, 10 - match.wickets);
+          match.result = `${match.team2} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"}`;
+        } else if (match.firstInningsRuns !== null) {
+          const diff = match.firstInningsRuns - match.totalRuns;
+          if (diff > 0) {
+            match.result = `${match.team1} won by ${diff} run${diff === 1 ? "" : "s"}`;
+          } else {
+            match.result = "Match tied";
+          }
+        } else {
+          match.result = "Match completed";
+        }
+      } else {
+        match.legalBallsInOver = overCompleted ? 0 : nextLegalCount;
+        match.currentOver = overCompleted ? over + 1 : over;
+
+        if (overCompleted) {
+          // End of over: swap strike and change bowler
+          const temp = match.striker;
+          match.striker = match.nonStriker;
+          match.nonStriker = temp;
+          match.bowler = bowlingAttack[(match.currentOver - 1) % bowlingAttack.length];
+        }
+      }
 
       await match.save({ session });
 
       ballData = ball.toObject();
-
-      if (overCompleted) {
-        predictionData = { innings, over };
-      }
+      updatedMatchSummary = {
+        status: match.status,
+        innings: match.innings,
+        maxOvers: match.maxOvers,
+        firstInningsRuns: match.firstInningsRuns,
+        target: match.target,
+        result: match.result,
+        striker: match.striker,
+        nonStriker: match.nonStriker,
+        bowler: match.bowler,
+        totalRuns: match.totalRuns,
+        wickets: match.wickets,
+        currentOver: match.currentOver,
+        legalBallsInOver: match.legalBallsInOver,
+        startedOvers: match.startedOvers,
+        simulatorRunning: simulationTimers.has(matchId),
+      };
     });
-
   } finally {
     await session.endSession();
   }
 
-  // These operations happen only after transaction commits.
+  // Stop background timer automatically once match finishes
+  if (matchCompleted) {
+    stopSimulator(matchId);
+    if (updatedMatchSummary) updatedMatchSummary.simulatorRunning = false;
+  }
+
+  // Score predictions after transaction commits
   if (predictionData) {
-    await scorePredictions(
+    const scored = await scorePredictions(
       matchId,
       predictionData.innings,
       predictionData.over
     );
+    if (scored) {
+      broadcastOverScored(matchId, scored);
+    }
   }
 
   await broadcastBall(matchId, ballData);
+
+  if (updatedMatchSummary) {
+    broadcastMatchUpdate(matchId, updatedMatchSummary);
+  }
 
   processBallCommentary(ballData._id, matchId).catch((error) => {
     console.error("Commentary error:", error.message);
@@ -152,7 +241,6 @@ const generateOneBall = async (matchId) => {
   return ballData;
 };
 
-
 // Manual delivery.
 export const simulateOneBall = (matchId) => {
   const task = simulationQueue
@@ -160,10 +248,7 @@ export const simulateOneBall = (matchId) => {
     .then(async () => {
       const lockToken = randomUUID();
 
-      const acquired = await acquireSimulationLock(
-        matchId,
-        lockToken
-      );
+      const acquired = await acquireSimulationLock(matchId, lockToken);
 
       if (!acquired) {
         console.log(
@@ -180,10 +265,7 @@ export const simulateOneBall = (matchId) => {
 
         renewalTimer = setInterval(async () => {
           try {
-            const renewed = await renewSimulationLock(
-              matchId,
-              lockToken
-            );
+            const renewed = await renewSimulationLock(matchId, lockToken);
 
             if (!renewed) {
               lockLost = true;
@@ -195,7 +277,6 @@ export const simulateOneBall = (matchId) => {
           }
         }, 20000);
 
-        
         const ball = await generateOneBall(matchId);
 
         if (lockLost) {
@@ -204,7 +285,6 @@ export const simulateOneBall = (matchId) => {
         }
 
         return ball;
-
       } finally {
         if (renewalTimer) {
           clearInterval(renewalTimer);
@@ -220,21 +300,31 @@ export const simulateOneBall = (matchId) => {
   return task;
 };
 
+export const isSimulatorRunning = (matchId) => simulationTimers.has(matchId);
+
+export const getRunningSimulators = () => Array.from(simulationTimers.keys());
+
 // Start automatic simulation.
 export const startSimulator = (matchId, interval = 2500) => {
   if (simulationTimers.has(matchId)) {
-    return;
+    return false;
   }
 
-  console.log(`Simulator started for ${matchId}`);
+  console.log(`Simulator started for ${matchId} (${interval}ms)`);
 
   const timer = setInterval(() => {
     simulateOneBall(matchId).catch((error) => {
+      if (error.message === "LIVE_MATCH_NOT_FOUND") {
+        stopSimulator(matchId);
+        return;
+      }
       console.error("Simulator error:", error.message);
     });
   }, interval);
 
   simulationTimers.set(matchId, timer);
+  broadcastMatchUpdate(matchId, { simulatorRunning: true });
+  return true;
 };
 
 // Stop automatic simulation.
@@ -245,7 +335,10 @@ export const stopSimulator = (matchId) => {
     clearInterval(timer);
     simulationTimers.delete(matchId);
     console.log(`Simulator stopped for ${matchId}`);
+    broadcastMatchUpdate(matchId, { simulatorRunning: false });
+    return true;
   }
+  return false;
 };
 
 // Stop all simulators.

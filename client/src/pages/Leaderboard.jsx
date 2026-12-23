@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Trophy, RefreshCw, Crown, Medal, ArrowRight } from "lucide-react";
+import { Trophy, RefreshCw, Crown, Medal, ArrowRight, Globe } from "lucide-react";
 import {
   getMatchesApi,
   getLeaderboardApi,
+  getGlobalLeaderboardApi,
   getErrorMessage,
 } from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -12,7 +13,7 @@ import LeaderboardTable from "../components/LeaderboardTable";
 export default function Leaderboard() {
   const { user } = useAuth();
   const [matches, setMatches] = useState([]);
-  const [selectedMatchId, setSelectedMatchId] = useState("");
+  const [scope, setScope] = useState("global"); // "global" | matchId
   const [leaderboard, setLeaderboard] = useState([]);
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [loadingBoard, setLoadingBoard] = useState(false);
@@ -26,9 +27,6 @@ export default function Leaderboard() {
         const list = Array.isArray(data) ? data : [];
         if (!active) return;
         setMatches(list);
-        if (list.length > 0) {
-          setSelectedMatchId(list[0].matchId);
-        }
       } catch (err) {
         if (active) setError(getErrorMessage(err, "Unable to load matches."));
       } finally {
@@ -41,12 +39,14 @@ export default function Leaderboard() {
     };
   }, []);
 
-  const fetchBoard = useCallback(async (matchId) => {
-    if (!matchId) return;
+  const fetchBoard = useCallback(async (selectedScope) => {
     try {
       setLoadingBoard(true);
       setError("");
-      const { data } = await getLeaderboardApi(matchId);
+      const { data } =
+        selectedScope === "global"
+          ? await getGlobalLeaderboardApi()
+          : await getLeaderboardApi(selectedScope);
       setLeaderboard(Array.isArray(data?.leaderboard) ? data.leaderboard : []);
     } catch (err) {
       setError(getErrorMessage(err, "Unable to load leaderboard."));
@@ -56,13 +56,13 @@ export default function Leaderboard() {
   }, []);
 
   useEffect(() => {
-    if (selectedMatchId) {
-      fetchBoard(selectedMatchId);
-    }
-  }, [selectedMatchId, fetchBoard]);
+    const timer = setTimeout(() => fetchBoard(scope), 0);
+    return () => clearTimeout(timer);
+  }, [scope, fetchBoard]);
 
   const top3 = leaderboard.slice(0, 3);
-  const selectedMatch = matches.find((m) => m.matchId === selectedMatchId);
+  const selectedMatch =
+    scope !== "global" ? matches.find((m) => m.matchId === scope) : null;
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
@@ -74,7 +74,7 @@ export default function Leaderboard() {
             Predictor Standings
           </span>
           <h1 className="mt-3 font-display text-3xl font-bold text-white sm:text-4xl">
-            Live Leaderboard
+            {scope === "global" ? "Global Leaderboard" : "Match Leaderboard"}
           </h1>
           <p className="mt-1 text-sm text-slate-400">
             10 pts for exact bucket · 3 pts for adjacent bucket · Updated after
@@ -83,24 +83,23 @@ export default function Leaderboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {matches.length > 0 && (
-            <select
-              value={selectedMatchId}
-              onChange={(e) => setSelectedMatchId(e.target.value)}
-              className="rounded-xl border border-slate-700/80 bg-[#0d1526] px-3.5 py-2.5 text-sm font-medium text-white outline-none transition focus:border-emerald-500"
-            >
-              {matches.map((m) => (
-                <option key={m.matchId} value={m.matchId}>
-                  {m.team1} vs {m.team2} (#{m.matchId})
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+            className="rounded-xl border border-slate-700/80 bg-[#0d1526] px-3.5 py-2.5 text-sm font-medium text-white outline-none transition focus:border-emerald-500"
+          >
+            <option value="global">All Matches (Global)</option>
+            {matches.map((m) => (
+              <option key={m.matchId} value={m.matchId}>
+                {m.team1} vs {m.team2} (#{m.matchId})
+              </option>
+            ))}
+          </select>
 
           <button
             type="button"
-            onClick={() => fetchBoard(selectedMatchId)}
-            disabled={!selectedMatchId || loadingBoard}
+            onClick={() => fetchBoard(scope)}
+            disabled={loadingBoard}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0d1526] px-3.5 py-2.5 text-xs font-semibold text-emerald-400 transition hover:border-emerald-500/40 disabled:opacity-50"
           >
             <RefreshCw
@@ -112,27 +111,45 @@ export default function Leaderboard() {
         </div>
       </div>
 
-      {/* Match Banner */}
-      {selectedMatch && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#0d1526]/80 px-5 py-3.5">
-          <div className="flex items-center gap-3 text-sm">
-            <span className="font-display font-bold text-white">
-              {selectedMatch.team1} vs {selectedMatch.team2}
-            </span>
-            <span className="font-mono text-xs text-emerald-300">
-              {selectedMatch.score?.runs ?? selectedMatch.totalRuns ?? 0}/
-              {selectedMatch.score?.wickets ?? selectedMatch.wickets ?? 0} (
-              {selectedMatch.score?.overs ?? "0.0"} ov)
-            </span>
-          </div>
+      {/* Scope Banner */}
+      {scope === "global" ? (
+        <div className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#0d1526]/80 px-5 py-3.5 text-sm">
+          <span className="inline-flex items-center gap-2 text-slate-200">
+            <Globe size={16} className="text-emerald-400" />
+            Combined standings across{" "}
+            <strong className="text-white">{matches.length}</strong> match
+            {matches.length === 1 ? "" : "es"}
+          </span>
           <Link
-            to={`/match/${encodeURIComponent(selectedMatch.matchId)}`}
+            to="/"
             className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
           >
-            Make Predictions
+            Browse Matches
             <ArrowRight size={14} />
           </Link>
         </div>
+      ) : (
+        selectedMatch && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#0d1526]/80 px-5 py-3.5">
+            <div className="flex items-center gap-3 text-sm">
+              <span className="font-display font-bold text-white">
+                {selectedMatch.team1} vs {selectedMatch.team2}
+              </span>
+              <span className="font-mono text-xs text-emerald-300">
+                {selectedMatch.score?.runs ?? selectedMatch.totalRuns ?? 0}/
+                {selectedMatch.score?.wickets ?? selectedMatch.wickets ?? 0} (
+                {selectedMatch.score?.overs ?? "0.0"} ov)
+              </span>
+            </div>
+            <Link
+              to={`/match/${encodeURIComponent(selectedMatch.matchId)}`}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+            >
+              Make Predictions
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+        )
       )}
 
       {error && (
@@ -152,25 +169,27 @@ export default function Leaderboard() {
         </div>
       ) : (
         <>
-          {/* Top 3 Podium */}
           {top3.length > 0 && (
             <section className="mt-8 grid gap-4 sm:grid-cols-3">
               {top3.map((player, idx) => {
                 const styles = [
                   {
-                    border: "border-amber-400/50 bg-gradient-to-b from-amber-500/15 to-[#0d1526]",
+                    border:
+                      "border-amber-400/50 bg-gradient-to-b from-amber-500/15 to-[#0d1526]",
                     icon: Crown,
                     iconColor: "text-amber-300",
                     label: "1st Place",
                   },
                   {
-                    border: "border-slate-400/40 bg-gradient-to-b from-slate-400/10 to-[#0d1526]",
+                    border:
+                      "border-slate-400/40 bg-gradient-to-b from-slate-400/10 to-[#0d1526]",
                     icon: Medal,
                     iconColor: "text-slate-200",
                     label: "2nd Place",
                   },
                   {
-                    border: "border-orange-500/40 bg-gradient-to-b from-orange-500/12 to-[#0d1526]",
+                    border:
+                      "border-orange-500/40 bg-gradient-to-b from-orange-500/12 to-[#0d1526]",
                     icon: Medal,
                     iconColor: "text-orange-300",
                     label: "3rd Place",
@@ -205,7 +224,6 @@ export default function Leaderboard() {
             </section>
           )}
 
-          {/* Full Table */}
           <section className="mt-6">
             <LeaderboardTable
               leaderboard={leaderboard}

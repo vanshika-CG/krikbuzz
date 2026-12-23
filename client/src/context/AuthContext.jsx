@@ -10,6 +10,7 @@ import {
   USER_KEY,
   loginApi,
   signupApi,
+  getMeApi,
   setUnauthorizedHandler,
 } from "../services/api";
 
@@ -67,6 +68,27 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
+  // Verify stored JWT and refresh user profile/role on app startup
+  useEffect(() => {
+    const storedToken = localStorage.getItem(TOKEN_KEY);
+    if (!storedToken) return;
+
+    let active = true;
+    getMeApi()
+      .then(({ data }) => {
+        if (!active || !data?.user) return;
+        localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+        setUser(data.user);
+      })
+      .catch(() => {
+        // 401 is handled by interceptor; ignore transient network errors
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const login = useCallback(
     async ({ email, password }) => {
       const { data } = await loginApi({ email, password });
@@ -103,6 +125,7 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// oxlint-disable-next-line react/only-export-components
 export const useAuth = () => {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside AuthProvider");

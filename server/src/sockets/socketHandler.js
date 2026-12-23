@@ -1,4 +1,3 @@
-
 import { Server } from "socket.io";
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
@@ -9,6 +8,8 @@ let io;
 
 let redisPub;
 let redisSub;
+
+export const getRedisClient = () => redisPub;
 
 export const initializeSocket = async (server) => {
   const redisUrl = process.env.REDIS_URL;
@@ -30,10 +31,7 @@ export const initializeSocket = async (server) => {
   });
 
   // Connect both Redis clients
-  await Promise.all([
-    redisPub.connect(),
-    redisSub.connect()
-  ]);
+  await Promise.all([redisPub.connect(), redisSub.connect()]);
 
   console.log("Redis Publisher connected");
   console.log("Redis Subscriber connected");
@@ -42,8 +40,8 @@ export const initializeSocket = async (server) => {
   io = new Server(server, {
     cors: {
       origin: process.env.CLIENT_URL || "http://localhost:3000",
-      methods: ["GET", "POST"]
-    }
+      methods: ["GET", "POST"],
+    },
   });
 
   // Enable Redis adapter
@@ -78,7 +76,7 @@ export const initializeSocket = async (server) => {
 
       const missedBalls = await Ball.find({
         matchId,
-        seq: { $gt: lastSeq }
+        seq: { $gt: lastSeq },
       }).sort({ seq: 1 });
 
       let lastDelivered = lastSeq;
@@ -86,21 +84,19 @@ export const initializeSocket = async (server) => {
       for (const ball of missedBalls) {
         socket.emit("ball", {
           type: "ball",
-          ...ball.toObject()
+          ...ball.toObject(),
         });
 
         lastDelivered = ball.seq;
       }
 
-      const pending = socket.data.pending.sort(
-        (a, b) => a.seq - b.seq
-      );
+      const pending = socket.data.pending.sort((a, b) => a.seq - b.seq);
 
       for (const ball of pending) {
         if (ball.seq > lastDelivered) {
           socket.emit("ball", {
             type: "ball",
-            ...ball
+            ...ball,
           });
 
           lastDelivered = ball.seq;
@@ -112,13 +108,10 @@ export const initializeSocket = async (server) => {
       socket.data.replaying = false;
 
       socket.emit("replay-complete", {
-        lastSeq: lastDelivered
+        lastSeq: lastDelivered,
       });
 
-      console.log(
-        `Fan connected to ${matchId}, last seq: ${lastDelivered}`
-      );
-
+      console.log(`Fan connected to ${matchId}, last seq: ${lastDelivered}`);
     } catch (error) {
       console.error("Socket connection error:", error.message);
       socket.disconnect();
@@ -145,7 +138,7 @@ export const broadcastBall = async (matchId, ball) => {
     if (ball.seq > (client.data.lastSeq || 0)) {
       client.emit("ball", {
         type: "ball",
-        ...ball
+        ...ball,
       });
 
       client.data.lastSeq = ball.seq;
@@ -159,7 +152,7 @@ export const broadcastChat = (matchId, message) => {
 
   io.to(`match:${matchId}`).emit("chat", {
     type: "chat",
-    ...message
+    ...message,
   });
 };
 
@@ -168,10 +161,31 @@ export const broadcastCommentary = (matchId, data) => {
 
   io.to(`match:${matchId}`).emit("commentary", {
     type: "commentary",
-    ...data
+    ...data,
   });
 };
 
+// Broadcast match metadata / innings switch / status changes.
+export const broadcastMatchUpdate = (matchId, matchSummary) => {
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("match-updated", {
+    type: "match-updated",
+    matchId,
+    ...matchSummary,
+  });
+};
+
+// Broadcast when predictions for an over finish scoring.
+export const broadcastOverScored = (matchId, payload) => {
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("over-scored", {
+    type: "over-scored",
+    matchId,
+    ...payload,
+  });
+};
 
 // Acquire distributed simulator lock.
 export const acquireSimulationLock = async (matchId, token) => {
@@ -179,14 +193,10 @@ export const acquireSimulationLock = async (matchId, token) => {
     throw new Error("Redis is not connected");
   }
 
-  const result = await redisPub.set(
-    `simulation:lock:${matchId}`,
-    token,
-    {
-      NX: true,
-      PX: 60000
-    }
-  );
+  const result = await redisPub.set(`simulation:lock:${matchId}`, token, {
+    NX: true,
+    PX: 60000,
+  });
 
   return result === "OK";
 };
@@ -207,7 +217,7 @@ export const renewSimulationLock = async (matchId, token) => {
 
   const result = await redisPub.eval(script, {
     keys: [`simulation:lock:${matchId}`],
-    arguments: [token]
+    arguments: [token],
   });
 
   return result === 1;
@@ -229,6 +239,6 @@ export const releaseSimulationLock = async (matchId, token) => {
 
   await redisPub.eval(script, {
     keys: [`simulation:lock:${matchId}`],
-    arguments: [token]
+    arguments: [token],
   });
 };

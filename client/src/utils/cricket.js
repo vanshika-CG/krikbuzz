@@ -84,7 +84,9 @@ export const calculateMatchStats = (balls = []) => {
   let batsmanRunsTotal = 0;
 
   for (const ball of balls) {
-    const bRuns = Number(ball.batsmanRuns ?? (ball.extraType === "none" ? ball.runs : 0) ?? 0);
+    const bRuns = Number(
+      ball.batsmanRuns ?? (ball.extraType === "none" ? ball.runs : 0) ?? 0
+    );
     const ex = Number(ball.extras || 0);
     batsmanRunsTotal += bRuns;
     totalExtras += ex;
@@ -122,6 +124,79 @@ export const calculateMatchStats = (balls = []) => {
   };
 };
 
+// Build batting & bowling scorecards dynamically from ball-by-ball records
+export const calculateScorecards = (balls = []) => {
+  const battersMap = new Map();
+  const bowlersMap = new Map();
+
+  for (const ball of balls) {
+    if (ball.batter) {
+      if (!battersMap.has(ball.batter)) {
+        battersMap.set(ball.batter, {
+          name: ball.batter,
+          runs: 0,
+          balls: 0,
+          fours: 0,
+          sixes: 0,
+          out: false,
+          dismissal: "not out",
+        });
+      }
+      const batter = battersMap.get(ball.batter);
+      const bRuns = Number(ball.batsmanRuns || 0);
+      batter.runs += bRuns;
+      if (ball.extraType !== "wide") batter.balls += 1;
+      if (bRuns === 4) batter.fours += 1;
+      if (bRuns === 6) batter.sixes += 1;
+      if (ball.wicket) {
+        batter.out = true;
+        const type = ball.dismissalType || "out";
+        batter.dismissal =
+          ball.bowler && type !== "run out" ? `${type} b ${ball.bowler}` : type;
+      }
+    }
+
+    if (ball.bowler) {
+      if (!bowlersMap.has(ball.bowler)) {
+        bowlersMap.set(ball.bowler, {
+          name: ball.bowler,
+          legalBalls: 0,
+          runs: 0,
+          wickets: 0,
+          wides: 0,
+          noBalls: 0,
+        });
+      }
+      const bowler = bowlersMap.get(ball.bowler);
+      const conceded =
+        ball.extraType === "bye" || ball.extraType === "leg-bye"
+          ? 0
+          : Number(ball.runs || 0);
+      bowler.runs += conceded;
+      if (ball.legal !== false) bowler.legalBalls += 1;
+      if (ball.wicket && ball.dismissalType !== "run out") bowler.wickets += 1;
+      if (ball.extraType === "wide") bowler.wides += 1;
+      if (ball.extraType === "no-ball") bowler.noBalls += 1;
+    }
+  }
+
+  const batters = Array.from(battersMap.values()).map((b) => ({
+    ...b,
+    strikeRate: b.balls > 0 ? Number(((b.runs / b.balls) * 100).toFixed(1)) : 0,
+  }));
+
+  const bowlers = Array.from(bowlersMap.values()).map((bw) => {
+    const overs = `${Math.floor(bw.legalBalls / 6)}.${bw.legalBalls % 6}`;
+    const economy =
+      bw.legalBalls > 0
+        ? Number((bw.runs / (bw.legalBalls / 6)).toFixed(2))
+        : 0;
+    return { ...bw, overs, economy };
+  });
+
+  return { batters, bowlers };
+};
+
 export const getBallDisplay = (ball) => {
   if (!ball) return { label: "•", tone: "dot", extraTag: "" };
 
@@ -153,7 +228,12 @@ export const getBallDisplay = (ball) => {
     return { label: "0", tone: "dot", extraTag };
   }
   return {
-    label: extraType === "bye" ? `${runs}B` : extraType === "leg-bye" ? `${runs}Lb` : String(runs),
+    label:
+      extraType === "bye"
+        ? `${runs}B`
+        : extraType === "leg-bye"
+        ? `${runs}Lb`
+        : String(runs),
     tone: extraType !== "none" ? "extra" : "run",
     extraTag:
       extraType === "bye"
@@ -203,7 +283,8 @@ export const groupBallsByOver = (balls = []) => {
 
 // Mirrors backend predictionController.js rule strictly
 export const getPredictionWindow = (match, balls = []) => {
-  if (!match) return { targetOver: 1, overAlreadyStarted: false, currentOver: 1, innings: 1 };
+  if (!match)
+    return { targetOver: 1, overAlreadyStarted: false, currentOver: 1, innings: 1 };
 
   const innings = match.innings || 1;
   const currentOver = Math.max(1, match.currentOver || 1);
@@ -236,5 +317,38 @@ export const formatTime = (isoString) => {
     });
   } catch {
     return "";
+  }
+};
+
+// Zero-asset Web Audio cue for live wickets & sixes
+export const playMatchSound = (type = "six") => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === "wicket") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(190, ctx.currentTime + 0.35);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.42);
+    } else {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(440, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.22);
+      gain.gain.setValueAtTime(0.1, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    }
+  } catch {
+    // browser may block autoplay audio
   }
 };

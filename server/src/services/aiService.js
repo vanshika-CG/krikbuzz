@@ -1,4 +1,3 @@
-
 import { GoogleGenAI } from "@google/genai";
 
 let ai;
@@ -11,7 +10,7 @@ const getAI = () => {
   }
 
   ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY
+    apiKey: process.env.GEMINI_API_KEY,
   });
 
   return ai;
@@ -28,17 +27,20 @@ export const generateBallCommentary = async (ball, match) => {
       Match: ${match.team1} vs ${match.team2}
       Innings: ${ball.innings}
       Over: ${ball.over}.${ball.ball}
+      Batter: ${ball.batter || "Not provided"}
+      Bowler: ${ball.bowler || "Not provided"}
       Runs on delivery: ${ball.runs}
       Batsman runs: ${ball.batsmanRuns}
       Extras: ${ball.extras}
       Extra type: ${ball.extraType}
       Wicket: ${ball.wicket}
+      Dismissal type: ${ball.dismissalType || "none"}
 
       Rules:
       - Use only the supplied facts.
-      - Do not invent player names or match statistics.
+      - Do not invent player names or match statistics not listed above.
       - Keep commentary under 25 words.
-    `
+    `,
   });
 
   return response.text?.trim() || "Delivery completed.";
@@ -64,7 +66,7 @@ export const generateMatchAnswer = async (question, matchContext) => {
          reply exactly: INSUFFICIENT_DATA
       3. Keep answers concise.
       4. Do not use outside cricket knowledge to answer match-specific questions.
-    `
+    `,
   });
 
   return response.text?.trim() || "INSUFFICIENT_DATA";

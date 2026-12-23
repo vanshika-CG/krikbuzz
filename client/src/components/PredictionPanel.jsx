@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Sparkles,
   Lock,
@@ -6,8 +6,13 @@ import {
   Loader2,
   Trophy,
   Info,
+  History,
 } from "lucide-react";
-import { createPredictionApi, getErrorMessage } from "../services/api";
+import {
+  createPredictionApi,
+  getMyPredictionsApi,
+  getErrorMessage,
+} from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getPredictionWindow } from "../utils/cricket";
@@ -37,23 +42,11 @@ const BUCKETS = [
   },
 ];
 
-const getStorageKey = (userId, matchId) =>
-  `krikbuzz_preds:${userId}:${matchId}`;
-
-const loadSavedPredictions = (userId, matchId) => {
-  if (!userId || !matchId) return {};
-  try {
-    const raw = localStorage.getItem(getStorageKey(userId, matchId));
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-};
-
 export default function PredictionPanel({
   match,
   balls,
   leaderboard,
+  scoredSignal = 0,
   onMatchRefresh,
 }) {
   const { user, isAuthenticated, openAuthModal } = useAuth();
@@ -65,32 +58,32 @@ export default function PredictionPanel({
   const [selectedBucket, setSelectedBucket] = useState("6-10");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [savedPreds, setSavedPreds] = useState({});
+  const [myPredictions, setMyPredictions] = useState([]);
+
+  const fetchMyPredictions = useCallback(async () => {
+    if (!isAuthenticated || !match?.matchId) {
+      setMyPredictions([]);
+      return;
+    }
+    try {
+      const { data } = await getMyPredictionsApi(match.matchId);
+      setMyPredictions(Array.isArray(data?.predictions) ? data.predictions : []);
+    } catch {
+      // non-fatal
+    }
+  }, [isAuthenticated, match?.matchId]);
 
   useEffect(() => {
-    setSavedPreds(loadSavedPredictions(user?.id, match?.matchId));
-  }, [user?.id, match?.matchId]);
+    const timer = setTimeout(fetchMyPredictions, 0);
+    return () => clearTimeout(timer);
+  }, [fetchMyPredictions, scoredSignal]);
 
-  const targetKey = `${innings}:${targetOver}`;
-  const submittedForTarget = savedPreds[targetKey];
+  const submittedForTarget = myPredictions.find(
+    (p) => Number(p.innings) === Number(innings) && Number(p.over) === Number(targetOver)
+  );
   const isCompleted = match?.status !== "live";
-
-  const persistPrediction = (key, bucket) => {
-    setSavedPreds((prev) => {
-      const next = { ...prev, [key]: bucket };
-      if (user?.id && match?.matchId) {
-        try {
-          localStorage.setItem(
-            getStorageKey(user.id, match.matchId),
-            JSON.stringify(next)
-          );
-        } catch {
-          // ignore storage errors
-        }
-      }
-      return next;
-    });
-  };
+  const maxOvers = match?.maxOvers || 20;
+  const noMoreOvers = targetOver > maxOvers;
 
   const handleSubmit = async () => {
     setError("");
@@ -102,13 +95,21 @@ export default function PredictionPanel({
 
     try {
       setSubmitting(true);
-      await createPredictionApi(match.matchId, {
+      const { data } = await createPredictionApi(match.matchId, {
         innings,
         over: targetOver,
         bucket: selectedBucket,
       });
 
-      persistPrediction(targetKey, selectedBucket);
+      if (data?.prediction) {
+        setMyPredictions((prev) => [
+          data.prediction,
+          ...prev.filter((p) => p._id !== data.prediction._id),
+        ]);
+      } else {
+        fetchMyPredictions();
+      }
+
       showToast(
         `Locked in ${selectedBucket} runs for Over ${targetOver}!`,
         "success"
@@ -119,6 +120,7 @@ export default function PredictionPanel({
       const msg = getErrorMessage(err, "Unable to submit prediction.");
       setError(msg);
       if (status === 409) {
+        fetchMyPredictions();
         onMatchRefresh?.();
       }
       showToast(msg, "error");
@@ -143,7 +145,7 @@ export default function PredictionPanel({
               <p className="text-[11px] text-slate-400">
                 Innings {innings} · Target{" "}
                 <span className="font-mono font-bold text-emerald-300">
-                  Over {targetOver}
+                  {noMoreOvers ? "Final Over" : `Over ${targetOver}`}
                 </span>
               </p>
             </div>
@@ -151,14 +153,18 @@ export default function PredictionPanel({
 
           <span
             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
-              isCompleted
+              isCompleted || noMoreOvers
                 ? "border-slate-700 bg-slate-800 text-slate-400"
                 : submittedForTarget
                 ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                 : "border-amber-500/40 bg-amber-500/15 text-amber-300"
             }`}
           >
-            {isCompleted ? "Closed" : submittedForTarget ? "Locked In" : "Open"}
+            {isCompleted || noMoreOvers
+              ? "Closed"
+              : submittedForTarget
+              ? "Locked In"
+              : "Open"}
           </span>
         </div>
 
@@ -166,6 +172,8 @@ export default function PredictionPanel({
         <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-300">
           {isCompleted ? (
             "This match is completed. Check the final leaderboard below."
+          ) : noMoreOvers ? (
+            `Final over of Innings ${innings} is in progress.`
           ) : overAlreadyStarted ? (
             <>
               Over <strong className="text-white">{currentOver}</strong> is
@@ -189,15 +197,16 @@ export default function PredictionPanel({
             <p className="mt-1 text-xs text-emerald-200/90">
               Your pick:{" "}
               <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono font-bold text-emerald-300">
-                {submittedForTarget} runs
+                {submittedForTarget.bucket} runs
               </span>
             </p>
             <p className="mt-2 text-[11px] text-slate-400">
-              Scoring happens automatically when Over {targetOver} completes.
+              Synced to your account · Scores automatically when Over {targetOver} ends.
             </p>
           </div>
         ) : (
-          !isCompleted && (
+          !isCompleted &&
+          !noMoreOvers && (
             <>
               <p className="mt-4 mb-2.5 text-xs font-semibold text-slate-300">
                 How many runs in Over {targetOver}?
@@ -271,6 +280,48 @@ export default function PredictionPanel({
           </span>
         </div>
       </div>
+
+      {/* Recent Picks History */}
+      {isAuthenticated && myPredictions.length > 0 && (
+        <div className="rounded-2xl border border-slate-800/80 bg-[#0d1526]/85 p-4">
+          <h4 className="mb-2.5 flex items-center gap-1.5 font-display text-sm font-bold text-white">
+            <History size={14} className="text-sky-400" />
+            Your Picks
+          </h4>
+          <div className="space-y-1.5">
+            {myPredictions.slice(0, 5).map((p) => (
+              <div
+                key={p._id}
+                className="flex items-center justify-between rounded-lg border border-slate-800/70 bg-slate-950/40 px-3 py-2 text-xs"
+              >
+                <span className="text-slate-300">
+                  Inn {p.innings} · Over {p.over}{" "}
+                  <span className="ml-1 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+                    {p.bucket}
+                  </span>
+                </span>
+                {p.scored ? (
+                  <span
+                    className={`font-mono font-bold ${
+                      p.points === 10
+                        ? "text-emerald-300"
+                        : p.points === 3
+                        ? "text-sky-300"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    +{p.points} pts
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-semibold text-amber-300 uppercase">
+                    Pending
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Mini Leaderboard */}
       <div className="rounded-2xl border border-slate-800/80 bg-[#0d1526]/85 p-4">

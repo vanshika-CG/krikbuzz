@@ -11,14 +11,14 @@ import User from "./models/User.js";
 import Match from "./models/Match.js";
 
 import chatRoutes from "./routes/chatRoutes.js";
-
 import authRoutes from "./routes/authRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
-
 import predictionRoutes from "./routes/predictionRoutes.js";
+import { getGlobalLeaderboard } from "./controllers/predictionController.js";
+import { getTeamPlayers, getBowlersForTeam } from "./utils/cricketHelpers.js";
 
 import { initializeSocket } from "./sockets/socketHandler.js";
-import { startSimulator } from "./simulator/ballSimulator.js";
+import { stopAllSimulators } from "./simulator/ballSimulator.js";
 
 dotenv.config();
 
@@ -28,18 +28,23 @@ const server = http.createServer(app);
 // Middleware
 app.use(helmet());
 
-app.use(cors({
-  origin: process.env.CLIENT_URL || "http://localhost:3000"
-}));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+  })
+);
 
 app.use(express.json({ limit: "10kb" }));
 
 // Health API
 app.get("/api/health", (req, res) => {
   res.json({
-    status: "ok"
+    status: "ok",
   });
 });
+
+// Global leaderboard API
+app.get("/api/leaderboard", getGlobalLeaderboard);
 
 // API routes
 app.use("/api/auth", authRoutes);
@@ -49,6 +54,9 @@ app.use("/api/matches", chatRoutes);
 
 // Create demo match if it doesn't exist.
 const initializeDemoMatch = async () => {
+  const battingSquad = getTeamPlayers("India");
+  const bowlingAttack = getBowlersForTeam("Australia");
+
   await Match.updateOne(
     { matchId: "demo" },
     {
@@ -58,8 +66,15 @@ const initializeDemoMatch = async () => {
         team2: "Australia",
         status: "live",
         innings: 1,
-        nextSeq: 1
-      }
+        maxOvers: 20,
+        striker: battingSquad[0],
+        nonStriker: battingSquad[1],
+        bowler: bowlingAttack[0],
+        nextBatterIndex: 2,
+        currentOver: 1,
+        legalBallsInOver: 0,
+        nextSeq: 1,
+      },
     },
     { upsert: true }
   );
@@ -81,21 +96,27 @@ const initializeAdmin = async () => {
   const existingAdmin = await User.findOne({ email });
 
   if (!existingAdmin) {
-    const hashedPassword = await bcrypt.hash(
-      ADMIN_PASSWORD,
-      12
-    );
+    const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 12);
 
     await User.create({
       name: "Krikbuzz Admin",
       email,
       password: hashedPassword,
-      role: "admin"
+      role: "admin",
     });
 
     console.log("Initial admin created");
   }
 };
+
+// Graceful shutdown
+const shutdown = () => {
+  stopAllSimulators();
+  server.close(() => process.exit(0));
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 // Start application
 const startServer = async () => {
@@ -111,11 +132,7 @@ const startServer = async () => {
 
     server.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
-
-      // Start the always-live demo match.
-      //   startSimulator("demo");
     });
-
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);

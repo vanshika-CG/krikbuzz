@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Send,
   Lock,
@@ -25,7 +25,7 @@ export default function ChatPanel({ matchId, incomingChat }) {
   const [sendError, setSendError] = useState("");
   const bottomRef = useRef(null);
 
-  const fetchMessages = async () => {
+  const fetchMessages = useCallback(async () => {
     if (!isAuthenticated || !matchId) return;
     try {
       setLoading(true);
@@ -37,26 +37,32 @@ export default function ChatPanel({ matchId, incomingChat }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthenticated, matchId]);
 
   useEffect(() => {
     if (isAuthenticated && matchId) {
-      fetchMessages();
-    } else {
+      const timer = setTimeout(fetchMessages, 0);
+      return () => clearTimeout(timer);
+    }
+    const clear = setTimeout(() => {
       setMessages([]);
       setLoadError("");
-    }
-  }, [isAuthenticated, matchId]);
+    }, 0);
+    return () => clearTimeout(clear);
+  }, [isAuthenticated, matchId, fetchMessages]);
 
   // Append incoming socket messages (deduped by _id)
   useEffect(() => {
     if (!incomingChat?._id) return;
-    setMessages((prev) => {
-      if (prev.some((m) => String(m._id) === String(incomingChat._id))) {
-        return prev;
-      }
-      return [...prev, incomingChat];
-    });
+    const timer = setTimeout(() => {
+      setMessages((prev) => {
+        if (prev.some((m) => String(m._id) === String(incomingChat._id))) {
+          return prev;
+        }
+        return [...prev, incomingChat];
+      });
+    }, 0);
+    return () => clearTimeout(timer);
   }, [incomingChat]);
 
   useEffect(() => {
@@ -125,7 +131,7 @@ export default function ChatPanel({ matchId, incomingChat }) {
               Live Fan Chat
             </h3>
             <p className="text-[10px] text-slate-400">
-              AI-moderated · Max 5 msgs / 10s
+              AI-moderated · Redis rate limit (5 / 10s)
             </p>
           </div>
         </div>
@@ -186,8 +192,8 @@ export default function ChatPanel({ matchId, incomingChat }) {
                 <div
                   className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed break-words ${
                     isMine
-                      ? "rounded-tr-sm bg-emerald-500/20 text-emerald-50 border border-emerald-500/30"
-                      : "rounded-tl-sm bg-slate-800/80 text-slate-100 border border-slate-700/70"
+                      ? "rounded-tr-sm border border-emerald-500/30 bg-emerald-500/20 text-emerald-50"
+                      : "rounded-tl-sm border border-slate-700/70 bg-slate-800/80 text-slate-100"
                   }`}
                 >
                   {msg.text}

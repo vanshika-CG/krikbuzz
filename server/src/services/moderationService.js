@@ -1,4 +1,3 @@
-
 import { GoogleGenAI } from "@google/genai";
 
 let ai;
@@ -17,6 +16,21 @@ const getGeminiClient = () => {
   return ai;
 };
 
+// Normalize LLM output such as "SAFE.", "safe\n", "**SAFE**" into SAFE | UNSAFE | null
+export const parseModerationVerdict = (rawText) => {
+  if (typeof rawText !== "string") return null;
+
+  const cleaned = rawText
+    .toUpperCase()
+    .replace(/[^A-Z]/g, " ")
+    .trim()
+    .split(/\s+/)[0];
+
+  if (cleaned === "SAFE") return "SAFE";
+  if (cleaned === "UNSAFE") return "UNSAFE";
+  return null;
+};
+
 export const moderateMessage = async (message) => {
   const client = getGeminiClient();
 
@@ -28,20 +42,20 @@ export const moderateMessage = async (message) => {
 
       Message: ${JSON.stringify(message)}
 
-      Reply with only SAFE or UNSAFE.
-    `
+      Reply with only one word: SAFE or UNSAFE.
+    `,
   });
 
-  const result = response.text?.trim().toUpperCase();
+  const verdict = parseModerationVerdict(response.text);
 
-  if (result === "SAFE") {
+  if (verdict === "SAFE") {
     return { allowed: true, reason: null };
   }
 
-  if (result === "UNSAFE") {
+  if (verdict === "UNSAFE") {
     return {
       allowed: false,
-      reason: "Inappropriate content"
+      reason: "Inappropriate content",
     };
   }
 

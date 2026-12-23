@@ -3,12 +3,11 @@ import { ChevronRight, Radio, CheckCircle2, Flame } from "lucide-react";
 import TeamAvatar from "./TeamAvatar";
 
 export default function MatchCard({ match }) {
-  const score = match.score || {};
   const isLive = match.status === "live";
-  const runs = score.runs ?? match.totalRuns ?? 0;
-  const wickets = score.wickets ?? match.wickets ?? 0;
-  const overs = score.overs ?? "0.0";
-  const runRate = score.runRate ?? 0;
+  const isSecondInnings = (match.innings || 1) === 2;
+  const inn1 = match.innings1Score || (isSecondInnings ? null : match.score);
+  const inn2 = match.innings2Score || (isSecondInnings ? match.score : null);
+  const activeScore = match.score || {};
   const matchPath = `/match/${encodeURIComponent(match.matchId)}`;
 
   return (
@@ -16,7 +15,6 @@ export default function MatchCard({ match }) {
       to={matchPath}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0d1526]/90 p-5 transition duration-200 hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-[0_12px_40px_-15px_rgba(16,185,129,0.28)]"
     >
-      {/* Subtle Top Glow for Live Matches */}
       {isLive && (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent" />
       )}
@@ -28,7 +26,7 @@ export default function MatchCard({ match }) {
             #{match.matchId}
           </span>
           <span className="text-xs text-slate-400">
-            Innings {match.innings || 1}
+            {match.maxOvers || 20} ov · Inn {match.innings || 1}
           </span>
         </div>
 
@@ -48,8 +46,9 @@ export default function MatchCard({ match }) {
         )}
       </div>
 
-      {/* Teams & Score */}
+      {/* Teams & Scores */}
       <div className="space-y-3.5">
+        {/* Team 1 */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <TeamAvatar name={match.team1} size="md" />
@@ -57,24 +56,29 @@ export default function MatchCard({ match }) {
               <p className="truncate font-display text-base font-bold text-white">
                 {match.team1}
               </p>
-              <p className="text-[11px] font-medium text-emerald-400">
-                {isLive ? "Batting" : "1st Innings"}
+              <p className="text-[11px] font-medium text-slate-400">
+                {!isSecondInnings && isLive ? (
+                  <span className="text-emerald-400">Batting</span>
+                ) : (
+                  "1st Innings"
+                )}
               </p>
             </div>
           </div>
 
           <div className="text-right">
-            <p className="font-score text-3xl font-bold leading-none text-white">
-              {runs}
+            <p className="font-score text-2xl font-bold leading-none text-white">
+              {inn1?.runs ?? match.firstInningsRuns ?? match.totalRuns ?? 0}
               <span className="text-slate-400">/</span>
-              {wickets}
+              {inn1?.wickets ?? (isSecondInnings ? "–" : match.wickets ?? 0)}
             </p>
             <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-              {overs} ov
+              {inn1?.overs ?? "0.0"} ov
             </p>
           </div>
         </div>
 
+        {/* Team 2 */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <TeamAvatar name={match.team2} size="md" />
@@ -82,39 +86,69 @@ export default function MatchCard({ match }) {
               <p className="truncate font-display text-base font-bold text-slate-200">
                 {match.team2}
               </p>
-              <p className="text-[11px] text-slate-500">
-                {isLive ? "Bowling" : "Completed"}
+              <p className="text-[11px] text-slate-400">
+                {isSecondInnings && isLive ? (
+                  <span className="text-emerald-400">Chasing {match.target}</span>
+                ) : isSecondInnings ? (
+                  "2nd Innings"
+                ) : (
+                  "Yet to bat"
+                )}
               </p>
             </div>
           </div>
 
-          <span className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 font-mono text-xs font-semibold text-slate-400">
-            CRR{" "}
-            <span className="text-emerald-300 tabular-nums">
-              {Number(runRate).toFixed(2)}
+          {isSecondInnings ? (
+            <div className="text-right">
+              <p className="font-score text-2xl font-bold leading-none text-white">
+                {inn2?.runs ?? 0}
+                <span className="text-slate-400">/</span>
+                {inn2?.wickets ?? 0}
+              </p>
+              <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
+                {inn2?.overs ?? "0.0"} ov
+              </p>
+            </div>
+          ) : (
+            <span className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 font-mono text-xs font-semibold text-slate-400">
+              CRR{" "}
+              <span className="text-emerald-300 tabular-nums">
+                {Number(activeScore.runRate || 0).toFixed(2)}
+              </span>
             </span>
-          </span>
+          )}
         </div>
       </div>
 
-      {/* Footer */}
-      <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-3.5 text-xs">
-        <span className="inline-flex items-center gap-1.5 text-slate-400">
-          {isLive ? (
+      {/* Footer / Result */}
+      <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-3.5 text-xs">
+        <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-slate-300">
+          {match.result ? (
             <>
-              <Radio size={13} className="text-emerald-400" />
+              <Flame size={13} className="shrink-0 text-amber-400" />
+              <span className="truncate font-medium text-amber-200">
+                {match.result}
+              </span>
+            </>
+          ) : isSecondInnings && match.requiredRuns !== null ? (
+            <>
+              <Radio size={13} className="shrink-0 text-emerald-400" />
+              <span className="truncate">
+                Need {match.requiredRuns} in {match.ballsRemaining} balls
+              </span>
+            </>
+          ) : isLive ? (
+            <>
+              <Radio size={13} className="shrink-0 text-emerald-400" />
               Over {match.currentOver || 1} in play
             </>
           ) : (
-            <>
-              <Flame size={13} className="text-amber-400" />
-              Final summary ready
-            </>
+            "Match completed"
           )}
         </span>
 
-        <span className="inline-flex items-center gap-1 font-semibold text-emerald-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-300">
-          Match Centre
+        <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-300">
+          Open
           <ChevronRight size={15} />
         </span>
       </div>
