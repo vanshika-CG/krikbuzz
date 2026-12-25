@@ -4,11 +4,21 @@ import TeamAvatar from "./TeamAvatar";
 
 export default function MatchCard({ match, compact = false }) {
   const isLive = match.status === "live";
+  const isScheduled = match.status === "scheduled";
+  const isCancelled = match.status === "cancelled";
   const isSecondInnings = (match.innings || 1) === 2;
   const inn1 = match.innings1Score || (isSecondInnings ? null : match.score);
   const inn2 = match.innings2Score || (isSecondInnings ? match.score : null);
   const activeScore = match.score || {};
   const matchPath = `/match/${encodeURIComponent(match.matchId)}`;
+  const scheduleText = match.scheduledAt
+    ? new Date(match.scheduledAt).toLocaleString([], {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
 
   if (compact) {
     return (
@@ -58,6 +68,14 @@ export default function MatchCard({ match, compact = false }) {
                 <span className="h-1.5 w-1.5 rounded-full bg-[#061a14]" />
                 Live
               </span>
+            ) : isScheduled ? (
+              <span className="inline-block rounded-full bg-sky-500/20 px-2 py-0.5 text-[9px] font-bold tracking-wide text-sky-200 uppercase">
+                {scheduleText || "Scheduled"}
+              </span>
+            ) : isCancelled ? (
+              <span className="inline-block rounded-full bg-rose-500/20 px-2 py-0.5 text-[9px] font-bold tracking-wide text-rose-200 uppercase">
+                Cancelled
+              </span>
             ) : (
               <span className="inline-block rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold tracking-wide text-[#b7cec4] uppercase">
                 Final
@@ -91,6 +109,14 @@ export default function MatchCard({ match, compact = false }) {
           <span className="gold-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider uppercase">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#061a14]" />
             Live — Over {match.currentOver || 1}.{match.legalBallsInOver || 0}
+          </span>
+        ) : isScheduled ? (
+          <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-sky-200 uppercase">
+            {scheduleText || "Scheduled"}
+          </span>
+        ) : isCancelled ? (
+          <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-rose-200 uppercase">
+            Cancelled
           </span>
         ) : (
           <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#b7cec4] uppercase">
@@ -171,7 +197,11 @@ export default function MatchCard({ match, compact = false }) {
       <div className="mt-3.5 flex items-center justify-between gap-2 text-[11px] text-[#98b4a8]">
         <span className="truncate">
           {match.result ? (
-            <strong className="font-semibold text-[#f2c96b]">{match.result}</strong>
+            <strong className={`font-semibold ${isCancelled ? "text-rose-200" : "text-[#f2c96b]"}`}>
+              {match.result}
+            </strong>
+          ) : isScheduled ? (
+            <>Starts {scheduleText}{match.venue ? ` · ${match.venue}` : ""}</>
           ) : isSecondInnings && match.ballsRemaining !== null ? (
             <>Target {match.target} · {match.ballsRemaining} balls left</>
           ) : isLive ? (

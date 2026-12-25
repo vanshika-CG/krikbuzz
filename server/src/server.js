@@ -10,7 +10,6 @@ import connectDB from "./config/db.js";
 import User from "./models/User.js";
 import Match from "./models/Match.js";
 import Ball from "./models/Ball.js";
-import Prediction from "./models/Prediction.js";
 
 import chatRoutes from "./routes/chatRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
@@ -21,10 +20,8 @@ import { getGlobalLeaderboard } from "./controllers/predictionController.js";
 import { getTeamPlayers, getBowlersForTeam } from "./utils/cricketHelpers.js";
 
 import { initializeSocket } from "./sockets/socketHandler.js";
-import {
-  startSimulator,
-  stopAllSimulators,
-} from "./simulator/ballSimulator.js";
+import { stopAllSimulators } from "./simulator/ballSimulator.js";
+import { reconcileScheduledMatches } from "./controllers/matchController.js";
 
 dotenv.config();
 
@@ -86,40 +83,6 @@ const initializeDemoMatch = async () => {
     { upsert: true }
   );
 
-  // Ensure demo match is live on boot if a previous run left it completed
-  const completedDemo = await Match.findOne({
-    matchId: "demo",
-    status: "completed",
-  });
-  if (completedDemo) {
-    await Promise.all([
-      Ball.deleteMany({ matchId: "demo" }),
-      Prediction.deleteMany({ matchId: "demo" }),
-    ]);
-    await Match.updateOne(
-      { matchId: "demo" },
-      {
-        $set: {
-          status: "live",
-          innings: 1,
-          firstInningsRuns: null,
-          target: null,
-          result: null,
-          striker: battingSquad[0],
-          nonStriker: battingSquad[1],
-          bowler: bowlingAttack[0],
-          nextBatterIndex: 2,
-          startedOvers: [],
-          totalRuns: 0,
-          wickets: 0,
-          currentOver: 1,
-          legalBallsInOver: 0,
-          inningsSummaries: [],
-        },
-      }
-    );
-  }
-
   // Ensure nextSeq is always ahead of any existing balls in the collection
   const latestBall = await Ball.findOne({ matchId: "demo" })
     .sort({ seq: -1 })
@@ -162,7 +125,9 @@ const initializeAdmin = async () => {
 };
 
 // Graceful shutdown
+let scheduleTimer = null;
 const shutdown = () => {
+  if (scheduleTimer) clearInterval(scheduleTimer);
   stopAllSimulators();
   server.close(() => process.exit(0));
 };
@@ -180,11 +145,15 @@ const startServer = async () => {
 
     await initializeSocket(server);
 
-    const demoIntervalMs = Math.min(
-      3000,
-      Math.max(1000, Number(process.env.DEMO_SIMULATOR_INTERVAL_MS) || 2500)
+    // Periodically reconcile expired scheduled matches (cancel if unplayed, complete if played)
+    await reconcileScheduledMatches().catch((err) =>
+      console.error("Schedule reconciliation error:", err.message)
     );
-    startSimulator("demo", demoIntervalMs);
+    scheduleTimer = setInterval(() => {
+      reconcileScheduledMatches().catch((err) =>
+        console.error("Schedule reconciliation error:", err.message)
+      );
+    }, 30000);
 
     const PORT = process.env.PORT || 5000;
 

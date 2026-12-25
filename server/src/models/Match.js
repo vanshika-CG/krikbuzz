@@ -20,8 +20,18 @@ const matchSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["live", "completed"],
+      enum: ["scheduled", "live", "completed", "cancelled"],
       default: "live",
+    },
+
+    scheduledAt: {
+      type: Date,
+      default: null,
+    },
+
+    venue: {
+      type: String,
+      default: null,
     },
 
     innings: {

@@ -13,6 +13,8 @@ import {
   Trash2,
   Flag,
   RotateCcw,
+  CalendarClock,
+  Ban,
 } from "lucide-react";
 import {
   getMatchesApi,
@@ -40,6 +42,8 @@ export default function AdminDashboard() {
   const [team1, setTeam1] = useState("");
   const [team2, setTeam2] = useState("");
   const [maxOvers, setMaxOvers] = useState(5);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [venue, setVenue] = useState("");
   const [busyMatch, setBusyMatch] = useState("");
 
   const loadMatches = useCallback(async () => {
@@ -86,11 +90,20 @@ export default function AdminDashboard() {
         team1: cleanT1,
         team2: cleanT2,
         maxOvers: Number(maxOvers) || 5,
+        ...(scheduledAt ? { scheduledAt: new Date(scheduledAt).toISOString() } : {}),
+        ...(venue.trim() ? { venue: venue.trim() } : {}),
       });
-      showToast(`Match "${cleanId}" created (${maxOvers} overs)!`, "success");
+      showToast(
+        scheduledAt
+          ? `Match "${cleanId}" scheduled!`
+          : `Match "${cleanId}" created (${maxOvers} overs)!`,
+        "success"
+      );
       setMatchId("");
       setTeam1("");
       setTeam2("");
+      setScheduledAt("");
+      setVenue("");
       loadMatches();
     } catch (err) {
       setFormError(getErrorMessage(err, "Unable to create match."));
@@ -130,8 +143,9 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleToggleStatus = async (m) => {
-    const nextStatus = m.status === "live" ? "completed" : "live";
+  const handleToggleStatus = async (m, forcedStatus) => {
+    const nextStatus =
+      forcedStatus || (m.status === "live" ? "completed" : "live");
     try {
       setBusyMatch(m.matchId);
       await updateMatchStatusApi(m.matchId, { status: nextStatus });
@@ -296,6 +310,34 @@ export default function AdminDashboard() {
                 </select>
               </div>
 
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-[#b7cec4] uppercase">
+                  Schedule Date & Time (Optional)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className="min-h-[44px] w-full rounded-2xl border border-[#72b296]/25 bg-[#061a14] px-3.5 text-sm text-white outline-none focus:border-[#f2c96b]"
+                />
+                <p className="mt-1 text-[10px] text-[#7fa093]">
+                  Leave blank to start live immediately. Unstarted scheduled matches auto-cancel after their time passes.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-[#b7cec4] uppercase">
+                  Venue (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={venue}
+                  onChange={(e) => setVenue(e.target.value)}
+                  placeholder="Wankhede Stadium, Mumbai"
+                  className="min-h-[44px] w-full rounded-2xl border border-[#72b296]/25 bg-[#061a14] px-3.5 text-sm text-white placeholder-[#5d7d70] outline-none focus:border-[#f2c96b]"
+                />
+              </div>
+
               {formError && (
                 <div
                   role="alert"
@@ -345,6 +387,8 @@ export default function AdminDashboard() {
                 {matches.map((m) => {
                   const score = m.score || {};
                   const isLive = m.status === "live";
+                  const isScheduled = m.status === "scheduled";
+                  const isCancelled = m.status === "cancelled";
                   const busy = busyMatch === m.matchId;
 
                   return (
@@ -369,6 +413,10 @@ export default function AdminDashboard() {
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 isLive
                                   ? "bg-[#f2c96b]/20 text-[#f2c96b]"
+                                  : isScheduled
+                                  ? "bg-sky-500/20 text-sky-200"
+                                  : isCancelled
+                                  ? "bg-rose-500/20 text-rose-200"
                                   : "bg-white/10 text-[#98b4a8]"
                               }`}
                             >
@@ -381,6 +429,13 @@ export default function AdminDashboard() {
                             {m.maxOvers || 20} ov)
                             {m.result ? ` · ${m.result}` : ""}
                           </p>
+                          {m.scheduledAt && (
+                            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#98b4a8]">
+                              <CalendarClock size={11} />
+                              {new Date(m.scheduledAt).toLocaleString()}
+                              {m.venue ? ` · ${m.venue}` : ""}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -420,22 +475,43 @@ export default function AdminDashboard() {
                           </>
                         )}
 
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleToggleStatus(m)}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#72b296]/30 bg-[#103227] px-3.5 text-xs font-semibold text-[#e4efe9] hover:bg-[#174637] disabled:opacity-50"
-                        >
-                          {isLive ? (
-                            <>
-                              <Flag size={12} /> End
-                            </>
-                          ) : (
-                            <>
-                              <RotateCcw size={12} /> Reopen
-                            </>
-                          )}
-                        </button>
+                        {isScheduled ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleToggleStatus(m, "live")}
+                              className="gold-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition hover:brightness-105 disabled:opacity-50"
+                            >
+                              <Play size={11} fill="currentColor" /> Go Live
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleToggleStatus(m, "cancelled")}
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/15 px-3.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                            >
+                              <Ban size={12} /> Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleToggleStatus(m)}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#72b296]/30 bg-[#103227] px-3.5 text-xs font-semibold text-[#e4efe9] hover:bg-[#174637] disabled:opacity-50"
+                          >
+                            {isLive ? (
+                              <>
+                                <Flag size={12} /> End
+                              </>
+                            ) : (
+                              <>
+                                <RotateCcw size={12} /> Reopen
+                              </>
+                            )}
+                          </button>
+                        )}
 
                         <Link
                           to={`/match/${encodeURIComponent(m.matchId)}`}

@@ -50,6 +50,14 @@ export const createMatchSchema = z
       .max(50, "Max overs cannot exceed 50")
       .optional()
       .default(20),
+    scheduledAt: z
+      .union([z.string().trim().min(1), z.null()])
+      .optional()
+      .transform((val) => (val ? new Date(val) : null))
+      .refine((val) => val === null || !Number.isNaN(val.getTime()), {
+        message: "Scheduled date/time is invalid.",
+      }),
+    venue: z.string().trim().max(80).nullable().optional(),
   })
   .refine((data) => data.team1.toLowerCase() !== data.team2.toLowerCase(), {
     message: "Both teams cannot be the same.",
@@ -57,7 +65,7 @@ export const createMatchSchema = z
   });
 
 export const updateMatchStatusSchema = z.object({
-  status: z.enum(["live", "completed"]),
+  status: z.enum(["scheduled", "live", "completed", "cancelled"]),
   result: z.string().trim().max(160).nullable().optional(),
 });
 

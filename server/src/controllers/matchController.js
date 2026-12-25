@@ -2,6 +2,44 @@ import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { calculateScore } from "../utils/scoreCalculator.js";
 import { isSimulatorRunning } from "../simulator/ballSimulator.js";
+import { broadcastMatchUpdate } from "../sockets/socketHandler.js";
+
+// Grace window after scheduledAt before auto-cancelling an unstarted match (default 5 min)
+const SCHEDULE_GRACE_MS = Math.max(
+  0,
+  Number(process.env.SCHEDULE_GRACE_MS ?? 5 * 60 * 1000)
+);
+
+// Automatically cancel unplayed scheduled matches after their scheduled date passes,
+// or mark as completed (showing scores) if deliveries were already bowled.
+export const reconcileScheduledMatches = async () => {
+  const cutoff = new Date(Date.now() - SCHEDULE_GRACE_MS);
+  const expired = await Match.find({
+    status: "scheduled",
+    scheduledAt: { $ne: null, $lte: cutoff },
+  });
+
+  for (const match of expired) {
+    const ballsCount = await Ball.countDocuments({ matchId: match.matchId });
+
+    if (ballsCount > 0) {
+      match.status = "completed";
+      if (!match.result) {
+        match.result = `${match.innings === 2 ? match.team2 : match.team1} finished ${match.totalRuns}/${match.wickets}`;
+      }
+    } else {
+      match.status = "cancelled";
+      match.result = "Match cancelled — scheduled time passed";
+    }
+
+    await match.save();
+    broadcastMatchUpdate(match.matchId, {
+      status: match.status,
+      result: match.result,
+      simulatorRunning: false,
+    });
+  }
+};
 
 const buildMatchPayload = async (match) => {
   const allBalls = await Ball.find({ matchId: match.matchId }).sort({ seq: 1 });
@@ -42,6 +80,7 @@ const buildMatchPayload = async (match) => {
 // GET ALL MATCHES
 export const getMatches = async (req, res) => {
   try {
+    await reconcileScheduledMatches();
     const matches = await Match.find().sort({ createdAt: -1 });
     const result = await Promise.all(matches.map(buildMatchPayload));
     res.json(result);

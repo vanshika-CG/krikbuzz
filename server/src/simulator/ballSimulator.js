@@ -35,6 +35,7 @@ const getInningsTeams = (match) => {
   };
 };
 
+// Remove auto-resetting/infinite looping: every match finishes cleanly after both innings
 const generateOneBall = async (matchId) => {
   const session = await Match.startSession();
 
@@ -42,51 +43,14 @@ const generateOneBall = async (matchId) => {
   let predictionData = null;
   let updatedMatchSummary = null;
   let matchCompleted = false;
-  let didResetDemo = false;
   let endedInnings = null;
 
   try {
     await session.withTransaction(async () => {
-      let match = await Match.findOne({
+      const match = await Match.findOne({
         matchId,
         status: "live",
       }).session(session);
-
-      if (!match && matchId === "demo") {
-        const completedDemo = await Match.findOne({
-          matchId: "demo",
-          status: "completed",
-        }).session(session);
-
-        if (completedDemo) {
-          await Promise.all([
-            Ball.deleteMany({ matchId: "demo" }).session(session),
-            Prediction.deleteMany({ matchId: "demo" }).session(session),
-          ]);
-
-          const freshBatting = getTeamPlayers(completedDemo.team1);
-          const freshBowling = getBowlersForTeam(completedDemo.team2);
-
-          completedDemo.status = "live";
-          completedDemo.innings = 1;
-          completedDemo.firstInningsRuns = null;
-          completedDemo.target = null;
-          completedDemo.result = null;
-          completedDemo.striker = freshBatting[0];
-          completedDemo.nonStriker = freshBatting[1];
-          completedDemo.bowler = freshBowling[0];
-          completedDemo.nextBatterIndex = 2;
-          completedDemo.startedOvers = [];
-          completedDemo.totalRuns = 0;
-          completedDemo.wickets = 0;
-          completedDemo.currentOver = 1;
-          completedDemo.legalBallsInOver = 0;
-          completedDemo.inningsSummaries = [];
-          // Keep nextSeq monotonic so connected/reconnecting clients never miss balls.
-          match = completedDemo;
-          didResetDemo = true;
-        }
-      }
 
       if (!match) {
         throw new Error("LIVE_MATCH_NOT_FOUND");
@@ -261,8 +225,8 @@ const generateOneBall = async (matchId) => {
     await session.endSession();
   }
 
-  // Stop background timer automatically once match finishes (except demo, which loops forever)
-  if (matchCompleted && matchId !== "demo") {
+  // Stop background timer automatically once match finishes
+  if (matchCompleted) {
     stopSimulator(matchId);
     if (updatedMatchSummary) updatedMatchSummary.simulatorRunning = false;
   }
@@ -279,13 +243,9 @@ const generateOneBall = async (matchId) => {
     }
   }
 
-  if (didResetDemo && updatedMatchSummary) {
-    broadcastMatchUpdate(matchId, { ...updatedMatchSummary, reset: true });
-  }
-
   await broadcastBall(matchId, ballData);
 
-  if (!didResetDemo && updatedMatchSummary) {
+  if (updatedMatchSummary) {
     broadcastMatchUpdate(matchId, updatedMatchSummary);
   }
 

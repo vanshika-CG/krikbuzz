@@ -346,13 +346,13 @@ export default function Home() {
                 className="min-h-[42px] w-full rounded-full border border-[#72b296]/25 bg-[#0c261e] pr-4 pl-10 text-sm text-white placeholder-[#698b7d] outline-none transition focus:border-[#f2c96b]"
               />
             </div>
-            <div className="flex w-fit rounded-full border border-[#72b296]/20 bg-[#0c261e] p-1">
-              {["all", "live", "completed"].map((tab) => (
+            <div className="no-scrollbar flex w-fit max-w-full overflow-x-auto rounded-full border border-[#72b296]/20 bg-[#0c261e] p-1">
+              {["all", "live", "scheduled", "completed"].map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setFilter(tab)}
-                  className={`min-h-[34px] rounded-full px-3.5 text-xs font-bold capitalize transition ${
+                  className={`min-h-[34px] shrink-0 rounded-full px-3.5 text-xs font-bold capitalize transition ${
                     filter === tab
                       ? "bg-white text-[#061a14] shadow"
                       : "text-[#98b4a8] hover:text-white"

@@ -38,7 +38,7 @@ router.post(
   validateBody(createMatchSchema),
   async (req, res) => {
     try {
-      const { matchId, team1, team2, maxOvers } = req.body;
+      const { matchId, team1, team2, maxOvers, scheduledAt, venue } = req.body;
 
       // Check duplicate match ID
       const existingMatch = await Match.findOne({ matchId });
@@ -51,13 +51,17 @@ router.post(
 
       const battingSquad = getTeamPlayers(team1);
       const bowlingAttack = getBowlersForTeam(team2);
+      const isFutureSchedule =
+        scheduledAt instanceof Date && scheduledAt.getTime() > Date.now();
 
       // Create match (NOTE: currentOver starts at 1, matching schema & prediction rules!)
       const newMatch = await Match.create({
         matchId,
         team1,
         team2,
-        status: "live",
+        status: isFutureSchedule ? "scheduled" : "live",
+        scheduledAt: scheduledAt || null,
+        venue: venue || null,
         innings: 1,
         maxOvers,
         firstInningsRuns: null,
@@ -119,8 +123,12 @@ router.patch(
         return res.status(404).json({ message: "Match not found." });
       }
 
-      if (status === "completed") {
+      if (status === "completed" || status === "cancelled" || status === "scheduled") {
         stopSimulator(match.matchId);
+      }
+      if (status === "cancelled" && !match.result) {
+        match.result = "Match cancelled by admin";
+        await match.save();
       }
 
       broadcastMatchUpdate(match.matchId, {
@@ -221,7 +229,7 @@ router.post(
       }
       if (match.status !== "live") {
         return res.status(400).json({
-          message: "Cannot start simulator on a completed match.",
+          message: `Cannot start simulator on a ${match.status} match. Set it to live first.`,
         });
       }
 

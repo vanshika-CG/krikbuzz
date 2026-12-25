@@ -596,6 +596,8 @@ export default function MatchDetails() {
   }
 
   const isLive = match.status === "live";
+  const isScheduled = match.status === "scheduled";
+  const isCancelled = match.status === "cancelled";
 
   return (
     <main className="mx-auto max-w-7xl px-3.5 py-3 sm:px-6 sm:py-6">
@@ -692,6 +694,14 @@ export default function MatchDetails() {
                 <Radio size={13} />
                 Live — Over {liveScore.overs}
               </span>
+            ) : isScheduled ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/25 px-3 py-1 text-xs font-bold tracking-wider text-sky-100 uppercase backdrop-blur-sm">
+                Scheduled
+              </span>
+            ) : isCancelled ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/25 px-3 py-1 text-xs font-bold tracking-wider text-rose-100 uppercase backdrop-blur-sm">
+                Cancelled
+              </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold tracking-wider text-white uppercase backdrop-blur-sm">
                 <Flag size={12} />
@@ -769,11 +779,27 @@ export default function MatchDetails() {
             </div>
           </div>
 
-          {/* Result or Chase Progress Bar */}
+          {/* Result, Scheduled Info, or Chase Progress Bar */}
           {match.result ? (
-            <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#f2c96b]/45 bg-[#f2c96b]/15 px-4 py-2.5 text-sm font-bold text-[#f5d88f]">
-              <Trophy size={16} className="text-[#f2c96b]" />
+            <div
+              className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-bold ${
+                isCancelled
+                  ? "border-rose-400/40 bg-rose-500/15 text-rose-200"
+                  : "border-[#f2c96b]/45 bg-[#f2c96b]/15 text-[#f5d88f]"
+              }`}
+            >
+              <Trophy size={16} className={isCancelled ? "text-rose-300" : "text-[#f2c96b]"} />
               {match.result}
+            </div>
+          ) : isScheduled ? (
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-sky-400/35 bg-sky-500/15 px-4 py-2.5 text-xs font-semibold text-sky-100 sm:text-sm">
+              Scheduled for{" "}
+              <strong className="text-white">
+                {match.scheduledAt
+                  ? new Date(match.scheduledAt).toLocaleString()
+                  : "upcoming"}
+              </strong>
+              {match.venue ? ` · ${match.venue}` : ""}
             </div>
           ) : (
             chaseInfo && (
