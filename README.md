@@ -95,6 +95,9 @@ Both Socket.IO (`@socket.io/redis-adapter`) and native `/ws` (`krikbuzz:ws` Redi
 # Server unit tests (13 tests across 7 suites)
 cd server && npm test
 
+# Live HTTP + 50-client WebSocket contract test (with server running)
+cd server && npm run test:contract
+
 # Client lint & production build
 cd client && npm run lint && npm run build
 ```
