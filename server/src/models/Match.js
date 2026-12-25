@@ -105,6 +105,20 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+
+    inningsSummaries: {
+      type: [
+        {
+          innings: { type: Number, required: true },
+          team: { type: String, required: true },
+          scoreText: { type: String, required: true },
+          summary: { type: String, required: true },
+          highlights: { type: [String], default: [] },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,

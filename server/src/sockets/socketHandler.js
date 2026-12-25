@@ -187,6 +187,17 @@ export const broadcastOverScored = (matchId, payload) => {
   });
 };
 
+// Broadcast AI innings summary with 3 highlights when an innings concludes.
+export const broadcastInningsSummary = (matchId, summary) => {
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("innings-summary", {
+    type: "innings-summary",
+    matchId,
+    summary,
+  });
+};
+
 // Acquire distributed simulator lock.
 export const acquireSimulationLock = async (matchId, token) => {
   if (!redisPub?.isReady) {

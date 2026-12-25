@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Send, Lock, Loader2, Sparkles, User } from "lucide-react";
+import { Bot, Send, Lock, Loader2, Sparkles, User, Mic, MicOff } from "lucide-react";
 import { askMatchApi, getErrorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 const SUGGESTED_QUESTIONS = [
+  "Who is the top scorer?",
+  "Who has taken the most wickets?",
   "Summarize the recent deliveries",
-  "How many wickets have fallen?",
-  "What happened on the last ball?",
   "How is the scoring rate looking?",
 ];
 
@@ -15,11 +15,72 @@ export default function AskMatchPanel({ matchId, match }) {
   const [question, setQuestion] = useState("");
   const [history, setHistory] = useState([]);
   const [asking, setAsking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
   const bottomRef = useRef(null);
+  const recognitionRef = useRef(null);
+
+  const SpeechRecognitionAPI =
+    typeof window !== "undefined"
+      ? window.SpeechRecognition || window.webkitSpeechRecognition
+      : null;
 
   useEffect(() => {
     setHistory([]);
+    setVoiceError("");
   }, [matchId]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore cleanup error
+      }
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    if (!SpeechRecognitionAPI) {
+      setVoiceError("Voice input is not supported in this browser.");
+      return;
+    }
+
+    if (listening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setListening(false);
+      return;
+    }
+
+    setVoiceError("");
+    const recognition = new SpeechRecognitionAPI();
+    recognition.lang = "en-IN";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const transcript = event?.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setQuestion(transcript.slice(0, 300));
+        submitQuestion(transcript.slice(0, 300));
+      }
+    };
+    recognition.onerror = () => {
+      setVoiceError("Could not capture voice. Please try again.");
+      setListening(false);
+    };
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -99,7 +160,7 @@ export default function AskMatchPanel({ matchId, match }) {
             Ask Match AI
           </h3>
           <p className="text-[10px] text-slate-400">
-            Grounded in live score & last 12 deliveries
+            Grounded in full match scorecards & live deliveries
           </p>
         </div>
       </div>
@@ -177,6 +238,11 @@ export default function AskMatchPanel({ matchId, match }) {
         onSubmit={handleSubmit}
         className="border-t border-slate-800/80 bg-slate-950/40 p-3"
       >
+        {voiceError && (
+          <p className="mb-2 text-[11px] text-amber-300" role="alert">
+            {voiceError}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <input
@@ -184,13 +250,31 @@ export default function AskMatchPanel({ matchId, match }) {
               value={question}
               maxLength={300}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask about the last over, wickets..."
+              placeholder={
+                listening ? "Listening..." : "Ask about top scorer, wickets..."
+              }
               className="w-full rounded-xl border border-slate-700/80 bg-slate-900/90 py-2.5 pr-12 pl-3 text-xs text-white placeholder-slate-500 outline-none transition focus:border-sky-400"
             />
             <span className="pointer-events-none absolute right-2.5 bottom-2.5 font-mono text-[10px] text-slate-500">
               {question.length}/300
             </span>
           </div>
+          {SpeechRecognitionAPI && (
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              disabled={asking}
+              className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                listening
+                  ? "border-rose-400 bg-rose-500/20 text-rose-300"
+                  : "border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-sky-400 hover:text-sky-200"
+              }`}
+              aria-label={listening ? "Stop voice input" : "Ask with voice"}
+              title={listening ? "Stop listening" : "Ask with voice"}
+            >
+              {listening ? <MicOff size={15} /> : <Mic size={15} />}
+            </button>
+          )}
           <button
             type="submit"
             disabled={asking || !question.trim()}

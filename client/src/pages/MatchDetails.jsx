@@ -216,11 +216,42 @@ export default function MatchDetails() {
 
     socket.on("match-updated", (data) => {
       if (!data) return;
+      const { type: _t, reset, ...patch } = data;
+      if (reset) {
+        setBalls([]);
+        setScoredSignal((n) => n + 1);
+        refreshLeaderboard(matchKey);
+      }
       setMatch((prev) => {
         if (!prev) return prev;
-        const { type: _t, ...patch } = data;
-        return { ...prev, ...patch };
+        return {
+          ...prev,
+          ...patch,
+          ...(reset ? { inningsSummaries: [] } : {}),
+        };
       });
+    });
+
+    socket.on("innings-summary", (data) => {
+      const incoming = data?.summary;
+      if (!incoming?.innings) return;
+      setMatch((prev) => {
+        if (!prev) return prev;
+        const existing = Array.isArray(prev.inningsSummaries)
+          ? prev.inningsSummaries.filter((s) => s.innings !== incoming.innings)
+          : [];
+        const updated = [...existing, incoming].sort(
+          (a, b) => a.innings - b.innings
+        );
+        return { ...prev, inningsSummaries: updated };
+      });
+      if (!replayingRef.current) {
+        showToast(
+          `Innings ${incoming.innings} AI summary & highlights ready!`,
+          "info",
+          4000
+        );
+      }
     });
 
     socket.on("over-scored", (data) => {
@@ -745,6 +776,47 @@ export default function MatchDetails() {
           {/* Commentary Tab */}
           {mainTab === "commentary" && (
             <div className="space-y-4">
+              {Array.isArray(match?.inningsSummaries) &&
+                match.inningsSummaries.length > 0 && (
+                  <div className="space-y-3">
+                    {[...match.inningsSummaries]
+                      .sort((a, b) => b.innings - a.innings)
+                      .map((item) => (
+                        <div
+                          key={item.innings}
+                          className="animate-fade-up rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-500/10 via-slate-900/70 to-emerald-500/10 p-5"
+                        >
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-amber-300 uppercase">
+                              <Trophy size={13} />
+                              Innings {item.innings} AI Summary · {item.team}
+                            </span>
+                            <span className="rounded-md bg-slate-950/60 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+                              {item.scoreText}
+                            </span>
+                          </div>
+                          <p className="text-sm font-medium text-slate-100">
+                            {item.summary}
+                          </p>
+                          {Array.isArray(item.highlights) &&
+                            item.highlights.length > 0 && (
+                              <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                                {item.highlights.map((hl, idx) => (
+                                  <li
+                                    key={idx}
+                                    className="flex items-start gap-2"
+                                  >
+                                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                                    <span>{hl}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                        </div>
+                      ))}
+                  </div>
+                )}
+
               {aiSpotlight && (
                 <div className="animate-fade-up relative overflow-hidden rounded-2xl border border-emerald-500/35 bg-gradient-to-r from-emerald-500/12 via-teal-500/8 to-sky-500/10 p-5">
                   <div className="mb-2 flex items-center justify-between gap-2">

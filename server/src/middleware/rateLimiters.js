@@ -1,4 +1,4 @@
-import rateLimit from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 
 export const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -16,7 +16,9 @@ export const askRateLimit = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   keyGenerator: (req) =>
-    req.user?._id ? `ask:${req.user._id}` : `ask-ip:${req.ip}`,
+    req.user?._id
+      ? `ask:${req.user._id}`
+      : `ask-ip:${ipKeyGenerator(req.ip)}`,
   message: {
     message: "Too many Ask Match questions. Please wait a minute and try again.",
   },

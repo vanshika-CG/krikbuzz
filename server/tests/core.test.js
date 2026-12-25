@@ -1,7 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { calculateScore } from "../src/utils/scoreCalculator.js";
+import {
+  calculateScore,
+  buildInningsSummaryStats,
+} from "../src/utils/scoreCalculator.js";
+import {
+  parseInningsSummaryResponse,
+  buildFallbackInningsSummary,
+} from "../src/services/aiService.js";
 import { getBucket, getPoints } from "../src/services/predictionService.js";
 import { parseModerationVerdict } from "../src/services/moderationService.js";
 import {
@@ -171,5 +178,58 @@ describe("zod validation schemas", () => {
       }).success,
       false
     );
+  });
+});
+
+describe("buildInningsSummaryStats", () => {
+  it("aggregates top scorer, top bowler, extras, boundaries, and over totals accurately", () => {
+    const balls = [
+      { over: 1, batter: "R. Sharma", bowler: "M. Starc", runs: 4, batsmanRuns: 4, extras: 0, extraType: "none", legal: true, wicket: false },
+      { over: 1, batter: "R. Sharma", bowler: "M. Starc", runs: 1, batsmanRuns: 0, extras: 1, extraType: "wide", legal: false, wicket: false },
+      { over: 1, batter: "R. Sharma", bowler: "M. Starc", runs: 6, batsmanRuns: 6, extras: 0, extraType: "none", legal: true, wicket: false },
+      { over: 1, batter: "R. Sharma", bowler: "M. Starc", runs: 0, batsmanRuns: 0, extras: 0, extraType: "none", legal: true, wicket: true, dismissalType: "caught" },
+      { over: 2, batter: "V. Kohli", bowler: "P. Cummins", runs: 2, batsmanRuns: 2, extras: 0, extraType: "none", legal: true, wicket: false },
+    ];
+    const stats = buildInningsSummaryStats(balls);
+    assert.equal(stats.score.runs, 13);
+    assert.equal(stats.score.wickets, 1);
+    assert.equal(stats.score.legalBalls, 4);
+    assert.equal(stats.boundaries.fours, 1);
+    assert.equal(stats.boundaries.sixes, 1);
+    assert.equal(stats.extras.wides, 1);
+    assert.equal(stats.topScorer.name, "R. Sharma");
+    assert.equal(stats.topScorer.runs, 10);
+    assert.equal(stats.topScorer.balls, 3); // wide does not count as ball faced
+    assert.equal(stats.topBowler.name, "M. Starc");
+    assert.equal(stats.topBowler.wickets, 1);
+    assert.equal(stats.overTotals.length, 2);
+    assert.equal(stats.overTotals[0].runs, 11);
+    assert.equal(stats.overTotals[1].runs, 2);
+  });
+});
+
+describe("innings summary AI helpers", () => {
+  it("parses strict JSON and strips markdown fences", () => {
+    const raw = '```json\n{"summary":"India posted 180/4.","highlights":["H1","H2","H3"]}\n```';
+    const parsed = parseInningsSummaryResponse(raw);
+    assert.deepEqual(parsed, {
+      summary: "India posted 180/4.",
+      highlights: ["H1", "H2", "H3"],
+    });
+    assert.equal(parseInningsSummaryResponse("not json"), null);
+    assert.equal(
+      parseInningsSummaryResponse('{"summary":"Only 2","highlights":["H1","H2"]}'),
+      null
+    );
+  });
+
+  it("builds a grounded fallback summary with 3 highlights", () => {
+    const stats = buildInningsSummaryStats([
+      { over: 1, batter: "V. Kohli", bowler: "M. Starc", runs: 4, batsmanRuns: 4, extras: 0, extraType: "none", legal: true, wicket: false },
+    ]);
+    const fallback = buildFallbackInningsSummary("India", 1, stats);
+    assert.ok(fallback.summary.includes("India"));
+    assert.equal(fallback.highlights.length, 3);
+    assert.ok(fallback.highlights[0].includes("V. Kohli"));
   });
 });

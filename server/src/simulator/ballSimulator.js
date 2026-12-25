@@ -1,7 +1,11 @@
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
+import Prediction from "../models/Prediction.js";
 import { scorePredictions } from "../services/predictionService.js";
-import { processBallCommentary } from "../services/commentaryService.js";
+import {
+  processBallCommentary,
+  processInningsSummary,
+} from "../services/commentaryService.js";
 import {
   getTeamPlayers,
   getBowlersForTeam,
@@ -37,13 +41,51 @@ const generateOneBall = async (matchId) => {
   let predictionData = null;
   let updatedMatchSummary = null;
   let matchCompleted = false;
+  let didResetDemo = false;
+  let endedInnings = null;
 
   try {
     await session.withTransaction(async () => {
-      const match = await Match.findOne({
+      let match = await Match.findOne({
         matchId,
         status: "live",
       }).session(session);
+
+      if (!match && matchId === "demo") {
+        const completedDemo = await Match.findOne({
+          matchId: "demo",
+          status: "completed",
+        }).session(session);
+
+        if (completedDemo) {
+          await Promise.all([
+            Ball.deleteMany({ matchId: "demo" }).session(session),
+            Prediction.deleteMany({ matchId: "demo" }).session(session),
+          ]);
+
+          const freshBatting = getTeamPlayers(completedDemo.team1);
+          const freshBowling = getBowlersForTeam(completedDemo.team2);
+
+          completedDemo.status = "live";
+          completedDemo.innings = 1;
+          completedDemo.firstInningsRuns = null;
+          completedDemo.target = null;
+          completedDemo.result = null;
+          completedDemo.striker = freshBatting[0];
+          completedDemo.nonStriker = freshBatting[1];
+          completedDemo.bowler = freshBowling[0];
+          completedDemo.nextBatterIndex = 2;
+          completedDemo.startedOvers = [];
+          completedDemo.totalRuns = 0;
+          completedDemo.wickets = 0;
+          completedDemo.currentOver = 1;
+          completedDemo.legalBallsInOver = 0;
+          completedDemo.inningsSummaries = [];
+          // Keep nextSeq monotonic so connected/reconnecting clients never miss balls.
+          match = completedDemo;
+          didResetDemo = true;
+        }
+      }
 
       if (!match) {
         throw new Error("LIVE_MATCH_NOT_FOUND");
@@ -72,7 +114,12 @@ const generateOneBall = async (matchId) => {
         totalRuns,
       } = rollBallOutcome();
 
-      const seq = match.nextSeq;
+      const latestBall = await Ball.findOne({ matchId })
+        .sort({ seq: -1 })
+        .select("seq")
+        .session(session)
+        .lean();
+      const seq = Math.max(match.nextSeq || 1, (latestBall?.seq || 0) + 1);
       const over = Math.max(1, match.currentOver || 1);
       const innings = match.innings || 1;
       const ballNumber = legal
@@ -107,7 +154,7 @@ const generateOneBall = async (matchId) => {
 
       await ball.save({ session });
 
-      match.nextSeq += 1;
+      match.nextSeq = seq + 1;
       match.totalRuns += totalRuns;
       match.wickets += wicket ? 1 : 0;
       match.startedOvers.addToSet(`${innings}:${over}`);
@@ -138,6 +185,7 @@ const generateOneBall = async (matchId) => {
       }
 
       if (innings === 1 && (allOut || oversExhausted)) {
+        endedInnings = 1;
         // Switch cleanly to 2nd innings
         match.firstInningsRuns = match.totalRuns;
         match.target = match.totalRuns + 1;
@@ -154,6 +202,7 @@ const generateOneBall = async (matchId) => {
         match.nextBatterIndex = 2;
         match.bowler = nextBowlingAttack[0];
       } else if (innings === 2 && (targetChased || allOut || oversExhausted)) {
+        endedInnings = 2;
         match.status = "completed";
         match.legalBallsInOver = overCompleted ? 0 : nextLegalCount;
         match.currentOver = overCompleted ? over : over;
@@ -203,6 +252,7 @@ const generateOneBall = async (matchId) => {
         currentOver: match.currentOver,
         legalBallsInOver: match.legalBallsInOver,
         startedOvers: match.startedOvers,
+        inningsSummaries: match.inningsSummaries,
         simulatorRunning: simulationTimers.has(matchId),
       };
     });
@@ -210,8 +260,8 @@ const generateOneBall = async (matchId) => {
     await session.endSession();
   }
 
-  // Stop background timer automatically once match finishes
-  if (matchCompleted) {
+  // Stop background timer automatically once match finishes (except demo, which loops forever)
+  if (matchCompleted && matchId !== "demo") {
     stopSimulator(matchId);
     if (updatedMatchSummary) updatedMatchSummary.simulatorRunning = false;
   }
@@ -228,15 +278,25 @@ const generateOneBall = async (matchId) => {
     }
   }
 
+  if (didResetDemo && updatedMatchSummary) {
+    broadcastMatchUpdate(matchId, { ...updatedMatchSummary, reset: true });
+  }
+
   await broadcastBall(matchId, ballData);
 
-  if (updatedMatchSummary) {
+  if (!didResetDemo && updatedMatchSummary) {
     broadcastMatchUpdate(matchId, updatedMatchSummary);
   }
 
   processBallCommentary(ballData._id, matchId).catch((error) => {
     console.error("Commentary error:", error.message);
   });
+
+  if (endedInnings !== null) {
+    processInningsSummary(matchId, endedInnings).catch((error) => {
+      console.error("Innings summary error:", error.message);
+    });
+  }
 
   return ballData;
 };
