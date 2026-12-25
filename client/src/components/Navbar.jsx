@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
-  Trophy,
+  Home as HomeIcon,
+  BarChart3,
+  Radio,
+  CalendarDays,
   ShieldCheck,
   LogOut,
   ChevronDown,
-  Menu,
-  X,
   User,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { healthApi } from "../services/api";
@@ -16,9 +18,9 @@ import { healthApi } from "../services/api";
 export default function Navbar() {
   const { user, isAuthenticated, isAdmin, openAuthModal, logout } = useAuth();
   const [serverOnline, setServerOnline] = useState(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     let active = true;
@@ -38,243 +40,303 @@ export default function Navbar() {
     };
   }, []);
 
-  const navLinkClass = ({ isActive }) =>
-    `flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+  const desktopLink = ({ isActive }) =>
+    `flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition ${
       isActive
-        ? "bg-emerald-500/15 text-emerald-300"
-        : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
+        ? "bg-white text-[#061a14] shadow-md"
+        : "text-[#c4d8cf] hover:bg-[#103227] hover:text-white"
     }`;
 
   const handleLogout = () => {
     logout();
     setDropdownOpen(false);
-    setMenuOpen(false);
     navigate("/");
   };
 
+  const isHome = location.pathname === "/";
+  const isBoard = location.pathname === "/leaderboard";
+  const isMatch = location.pathname.startsWith("/match/");
+  const isAdminRoute = location.pathname === "/admin";
+
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#060b14]/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        {/* Brand */}
-        <Link
-          to="/"
-          className="flex shrink-0 items-center gap-2.5 font-display text-xl font-bold tracking-tight"
-        >
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 shadow-lg shadow-emerald-500/20">
-            <Activity size={18} strokeWidth={2.5} />
-          </span>
-          <span>
-            KRIK<span className="text-emerald-400">BUZZ</span>
-            <span className="ml-1.5 hidden rounded bg-emerald-500/15 px-1.5 py-0.5 align-middle font-mono text-[10px] font-bold tracking-wider text-emerald-300 sm:inline-block">
-              LIVE
-            </span>
-          </span>
-        </Link>
-
-        {/* Desktop Links */}
-        <nav className="hidden items-center gap-1 md:flex">
-          <NavLink to="/" end className={navLinkClass}>
-            <Activity size={15} />
-            Matches
-          </NavLink>
-          <NavLink to="/leaderboard" className={navLinkClass}>
-            <Trophy size={15} />
-            Leaderboard
-          </NavLink>
-          {isAdmin && (
-            <NavLink to="/admin" className={navLinkClass}>
-              <ShieldCheck size={15} />
-              Admin Studio
-            </NavLink>
-          )}
-        </nav>
-
-        {/* Right Controls */}
-        <div className="flex items-center gap-3">
-          {/* Backend Status Pill */}
-          <div
-            className="hidden items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-[11px] font-medium sm:flex"
-            title="Backend API health status"
+    <>
+      {/* Desktop & Tablet Top Bar (kept sleek & hidden on mobile Home for full-bleed hero look) */}
+      <header
+        className={`glass-forest sticky top-0 z-50 border-b border-[#72b296]/15 ${
+          isHome ? "hidden md:block" : "block"
+        }`}
+      >
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+          <Link
+            to="/"
+            className="flex shrink-0 items-center gap-2 font-display text-2xl font-extrabold tracking-wide text-white uppercase italic"
           >
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#f6dc93] to-[#eabf58] text-[#061a14] shadow-lg shadow-[#f2c96b]/20">
+              <Activity size={17} strokeWidth={2.7} />
+            </span>
+            <span>
+              KRIK<span className="text-[#f2c96b]">BUZZ</span>
+            </span>
             <span
-              className={`h-2 w-2 rounded-full ${
+              className={`ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider uppercase not-italic ${
                 serverOnline === true
-                  ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+                  ? "bg-[#154535] text-[#f2c96b]"
                   : serverOnline === false
-                  ? "bg-rose-500"
-                  : "bg-amber-400"
+                  ? "bg-rose-500/20 text-rose-300"
+                  : "bg-white/10 text-[#98b4a8]"
               }`}
-            />
-            <span className="text-slate-300">
-              {serverOnline === true
-                ? "API Online"
-                : serverOnline === false
-                ? "API Offline"
-                : "Checking"}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  serverOnline === true
+                    ? "bg-[#f2c96b]"
+                    : serverOnline === false
+                    ? "bg-rose-400"
+                    : "bg-amber-300"
+                }`}
+              />
+              {serverOnline === false ? "OFFLINE" : "LIVE"}
             </span>
-          </div>
+          </Link>
 
-          {isAuthenticated ? (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setDropdownOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/80 py-1.5 pr-2.5 pl-2 text-sm transition hover:border-emerald-500/40"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-xs font-bold text-slate-950">
-                  {(user?.name || "U").slice(0, 1).toUpperCase()}
-                </span>
-                <span className="hidden max-w-[110px] truncate font-medium text-slate-100 sm:inline">
-                  {user?.name}
-                </span>
-                {isAdmin && (
-                  <span className="hidden rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-300 sm:inline">
-                    ADMIN
-                  </span>
-                )}
-                <ChevronDown size={14} className="text-slate-400" />
-              </button>
-
-              {dropdownOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setDropdownOpen(false)}
-                  />
-                  <div className="animate-fade-up absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-slate-700/80 bg-[#0f182a] shadow-2xl">
-                    <div className="border-b border-slate-800 px-4 py-3">
-                      <p className="truncate text-sm font-semibold text-white">
-                        {user?.name}
-                      </p>
-                      <p className="truncate text-xs text-slate-400">
-                        {user?.email}
-                      </p>
-                      <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                        {isAdmin ? <ShieldCheck size={11} /> : <User size={11} />}
-                        {user?.role || "fan"}
-                      </span>
-                    </div>
-                    <div className="p-1.5">
-                      {isAdmin && (
-                        <Link
-                          to="/admin"
-                          onClick={() => setDropdownOpen(false)}
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
-                        >
-                          <ShieldCheck size={15} className="text-amber-400" />
-                          Admin Studio
-                        </Link>
-                      )}
-                      <Link
-                        to="/leaderboard"
-                        onClick={() => setDropdownOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
-                      >
-                        <Trophy size={15} className="text-emerald-400" />
-                        Leaderboard
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={handleLogout}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-300 transition hover:bg-rose-500/10"
-                      >
-                        <LogOut size={15} />
-                        Sign Out
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="hidden items-center gap-2 sm:flex">
-              <button
-                type="button"
-                onClick={() => openAuthModal("login")}
-                className="rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-slate-800/80 hover:text-white"
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => openAuthModal("signup")}
-                className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
-              >
-                Join Free
-              </button>
-            </div>
-          )}
-
-          {/* Mobile Menu Toggle */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="rounded-lg border border-slate-800 p-2 text-slate-300 md:hidden"
-            aria-label="Toggle navigation menu"
-          >
-            {menuOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Drawer */}
-      {menuOpen && (
-        <div className="border-t border-slate-800/80 bg-[#080f1d] px-4 py-3 md:hidden">
-          <div className="flex flex-col gap-1">
-            <NavLink
-              to="/"
-              end
-              onClick={() => setMenuOpen(false)}
-              className={navLinkClass}
-            >
-              <Activity size={15} />
-              Matches
+          {/* Desktop Navigation */}
+          <nav className="hidden items-center gap-1.5 md:flex" aria-label="Primary">
+            <NavLink to="/" end className={desktopLink}>
+              <HomeIcon size={15} />
+              Home
             </NavLink>
-            <NavLink
-              to="/leaderboard"
-              onClick={() => setMenuOpen(false)}
-              className={navLinkClass}
-            >
+            <NavLink to="/match/demo" className={desktopLink}>
+              <Radio size={15} />
+              Live Match
+            </NavLink>
+            <NavLink to="/leaderboard" className={desktopLink}>
               <Trophy size={15} />
-              Leaderboard
+              Ranks
             </NavLink>
             {isAdmin && (
-              <NavLink
-                to="/admin"
-                onClick={() => setMenuOpen(false)}
-                className={navLinkClass}
-              >
+              <NavLink to="/admin" className={desktopLink}>
                 <ShieldCheck size={15} />
-                Admin Studio
+                Admin
               </NavLink>
             )}
+          </nav>
+
+          {/* Account Button */}
+          <div className="flex items-center gap-2">
+            {isAuthenticated ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setDropdownOpen((v) => !v)}
+                  className="flex min-h-[38px] items-center gap-2 rounded-full border border-[#f2c96b]/35 bg-[#103227] py-1 pr-2.5 pl-1 text-sm transition hover:border-[#f2c96b]"
+                  aria-expanded={dropdownOpen}
+                  aria-label="Open account menu"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#f6dc93] to-[#d9a73b] text-xs font-extrabold text-[#061a14]">
+                    {(user?.name || "U").slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="hidden max-w-[110px] truncate font-medium text-white sm:inline">
+                    {user?.name}
+                  </span>
+                  <ChevronDown size={14} className="text-[#98b4a8]" />
+                </button>
+
+                {dropdownOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setDropdownOpen(false)}
+                    />
+                    <div className="animate-fade-up absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-[#72b296]/25 bg-[#0c261e] shadow-2xl">
+                      <div className="border-b border-[#72b296]/15 px-4 py-3">
+                        <p className="truncate text-sm font-semibold text-white">
+                          {user?.name}
+                        </p>
+                        <p className="truncate text-xs text-[#98b4a8]">
+                          {user?.email}
+                        </p>
+                        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#f2c96b]/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#f2c96b] uppercase">
+                          {isAdmin ? <ShieldCheck size={11} /> : <User size={11} />}
+                          {user?.role || "fan"}
+                        </span>
+                      </div>
+                      <div className="p-1.5">
+                        {isAdmin && (
+                          <Link
+                            to="/admin"
+                            onClick={() => setDropdownOpen(false)}
+                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-[#e4efe9] transition hover:bg-[#143d30]"
+                          >
+                            <ShieldCheck size={15} className="text-[#f2c96b]" />
+                            Admin Studio
+                          </Link>
+                        )}
+                        <Link
+                          to="/leaderboard"
+                          onClick={() => setDropdownOpen(false)}
+                          className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-[#e4efe9] transition hover:bg-[#143d30]"
+                        >
+                          <Trophy size={15} className="text-[#f2c96b]" />
+                          Leaderboard
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-300 transition hover:bg-rose-500/15"
+                        >
+                          <LogOut size={15} />
+                          Sign Out
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("login")}
+                  className="hidden min-h-[38px] rounded-full px-3.5 text-sm font-semibold text-[#c4d8cf] transition hover:bg-[#103227] hover:text-white sm:inline-flex sm:items-center"
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal("signup")}
+                  className="gold-pill inline-flex min-h-[36px] items-center rounded-full px-4 text-xs font-bold transition hover:brightness-105 sm:min-h-[38px] sm:text-sm"
+                >
+                  Join Free
+                </button>
+              </div>
+            )}
           </div>
-          {!isAuthenticated && (
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  openAuthModal("login");
-                }}
-                className="rounded-xl border border-slate-700 py-2 text-sm font-semibold text-slate-200"
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  openAuthModal("signup");
-                }}
-                className="rounded-xl bg-emerald-500 py-2 text-sm font-bold text-slate-950"
-              >
-                Join Free
-              </button>
-            </div>
-          )}
         </div>
-      )}
-    </header>
+      </header>
+
+      {/* Signature Circular Floating Bottom Navigation Bar (Matching Reference Image) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="glass-forest pb-safe fixed inset-x-0 bottom-0 z-50 border-t border-[#72b296]/15 px-4 pt-2.5 md:hidden"
+      >
+        <div className="mx-auto flex max-w-sm items-center justify-between gap-2">
+          <Link
+            to="/"
+            aria-label="Home"
+            className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 ${
+              isHome
+                ? "bg-white text-[#061a14] shadow-lg shadow-black/40"
+                : "bg-[#103026] text-[#cfe0d9] hover:bg-[#164234]"
+            }`}
+          >
+            <HomeIcon size={20} strokeWidth={2.2} />
+          </Link>
+
+          <Link
+            to="/leaderboard"
+            aria-label="Leaderboard & Stats"
+            className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 ${
+              isBoard
+                ? "bg-white text-[#061a14] shadow-lg shadow-black/40"
+                : "bg-[#103026] text-[#cfe0d9] hover:bg-[#164234]"
+            }`}
+          >
+            <BarChart3 size={20} strokeWidth={2.2} />
+          </Link>
+
+          <Link
+            to="/match/demo"
+            aria-label="Live Match"
+            className={`relative flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 ${
+              isMatch
+                ? "bg-white text-[#061a14] shadow-lg shadow-black/40"
+                : "bg-[#103026] text-[#cfe0d9] hover:bg-[#164234]"
+            }`}
+          >
+            <Radio size={20} strokeWidth={2.2} />
+            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#f2c96b] ring-2 ring-[#061a14]" />
+          </Link>
+
+          {isAdmin ? (
+            <Link
+              to="/admin"
+              aria-label="Admin Studio"
+              className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 ${
+                isAdminRoute
+                  ? "bg-[#f2c96b] text-[#061a14] shadow-lg"
+                  : "bg-[#103026] text-[#f2c96b] hover:bg-[#164234]"
+              }`}
+            >
+              <ShieldCheck size={20} strokeWidth={2.2} />
+            </Link>
+          ) : (
+            <Link
+              to="/#schedule"
+              aria-label="Match Schedule"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#103026] text-[#cfe0d9] transition hover:bg-[#164234] active:scale-95"
+            >
+              <CalendarDays size={20} strokeWidth={2.1} />
+            </Link>
+          )}
+
+          <button
+            type="button"
+            aria-label={isAuthenticated ? "Account" : "Sign In"}
+            onClick={() =>
+              isAuthenticated ? setDropdownOpen((v) => !v) : openAuthModal("login")
+            }
+            className={`flex h-12 w-12 items-center justify-center overflow-hidden rounded-full text-sm font-extrabold transition active:scale-95 ${
+              isAuthenticated
+                ? "bg-gradient-to-br from-[#f6dc93] to-[#d9a73b] text-[#061a14] ring-2 ring-[#f2c96b]/60"
+                : "bg-[#103026] text-[#cfe0d9] ring-1 ring-[#72b296]/30 hover:bg-[#164234]"
+            }`}
+          >
+            {isAuthenticated ? (
+              (user?.name || "U").slice(0, 1).toUpperCase()
+            ) : (
+              <User size={20} strokeWidth={2.1} />
+            )}
+          </button>
+        </div>
+
+        {/* Mobile account sheet when tapping avatar */}
+        {dropdownOpen && isAuthenticated && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setDropdownOpen(false)}
+            />
+            <div className="animate-sheet-up fixed right-4 bottom-20 z-50 w-60 overflow-hidden rounded-2xl border border-[#72b296]/25 bg-[#0c261e] shadow-2xl">
+              <div className="border-b border-[#72b296]/15 px-4 py-3">
+                <p className="truncate text-sm font-semibold text-white">
+                  {user?.name}
+                </p>
+                <p className="truncate text-xs text-[#98b4a8]">{user?.email}</p>
+              </div>
+              <div className="p-1.5">
+                {isAdmin && (
+                  <Link
+                    to="/admin"
+                    onClick={() => setDropdownOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-[#e4efe9] hover:bg-[#143d30]"
+                  >
+                    <ShieldCheck size={15} className="text-[#f2c96b]" />
+                    Admin Studio
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-300 hover:bg-rose-500/15"
+                >
+                  <LogOut size={15} />
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </nav>
+    </>
   );
 }

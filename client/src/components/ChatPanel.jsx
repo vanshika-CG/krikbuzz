@@ -51,7 +51,6 @@ export default function ChatPanel({ matchId, incomingChat }) {
     return () => clearTimeout(clear);
   }, [isAuthenticated, matchId, fetchMessages]);
 
-  // Append incoming socket messages (deduped by _id)
   useEffect(() => {
     if (!incomingChat?._id) return;
     const timer = setTimeout(() => {
@@ -98,21 +97,20 @@ export default function ChatPanel({ matchId, incomingChat }) {
 
   if (!isAuthenticated) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800/80 bg-[#0d1526]/85 px-6 py-12 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800/90 text-emerald-400">
+      <div className="stadium-card flex flex-col items-center justify-center rounded-3xl px-6 py-12 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#f2c96b]/20 text-[#f2c96b]">
           <Lock size={22} />
         </div>
-        <h3 className="font-display text-base font-bold text-white">
-          Join the Live Fan Chat
+        <h3 className="font-display text-2xl font-extrabold text-white uppercase">
+          Join Live Fan Chat
         </h3>
-        <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-400">
-          Sign in to read and send AI-moderated messages with fans watching this
-          match in real time.
+        <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#98b4a8]">
+          Sign in to read and chat with fans watching this match under AI moderation.
         </p>
         <button
           type="button"
           onClick={() => openAuthModal("login", "Sign in to join live fan chat.")}
-          className="mt-5 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
+          className="gold-pill mt-5 inline-flex min-h-[44px] items-center rounded-full px-6 text-sm font-bold"
         >
           Sign In to Chat
         </button>
@@ -121,32 +119,32 @@ export default function ChatPanel({ matchId, incomingChat }) {
   }
 
   return (
-    <div className="flex h-[520px] flex-col overflow-hidden rounded-2xl border border-slate-800/80 bg-[#0d1526]/85">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <MessageSquare size={16} className="text-emerald-400" />
+    <div className="stadium-card flex h-[calc(100dvh-280px)] min-h-[420px] max-h-[560px] flex-col overflow-hidden rounded-3xl lg:h-[540px]">
+      <div className="flex items-center justify-between border-b border-[#72b296]/15 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f2c96b]/20 text-[#f2c96b]">
+            <MessageSquare size={15} />
+          </span>
           <div>
-            <h3 className="font-display text-sm font-bold text-white">
-              Live Fan Chat
+            <h3 className="font-display text-lg font-extrabold text-white uppercase">
+              Fan Chat
             </h3>
-            <p className="text-[10px] text-slate-400">
-              AI-moderated · Redis rate limit (5 / 10s)
+            <p className="text-[10px] text-[#98b4a8]">
+              AI-moderated · 5 msgs / 10s
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={fetchMessages}
-          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-emerald-300"
-          title="Refresh chat"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-[#98b4a8] transition hover:bg-[#143d30] hover:text-[#f2c96b]"
+          aria-label="Refresh chat"
         >
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
 
-      {/* Messages Area */}
-      <div className="custom-scroll flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div className="custom-scroll flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
         {loading && !messages.length ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
@@ -154,23 +152,20 @@ export default function ChatPanel({ matchId, incomingChat }) {
             ))}
           </div>
         ) : loadError ? (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-center text-xs text-rose-200">
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/15 p-3 text-center text-xs text-rose-200">
             {loadError}
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center text-slate-500">
-            <MessageSquare size={28} className="mb-2 opacity-40" />
-            <p className="text-xs font-medium text-slate-300">
-              Be the first to cheer!
+          <div className="flex h-full flex-col items-center justify-center text-center text-[#87a699]">
+            <MessageSquare size={26} className="mb-2 opacity-40" />
+            <p className="text-xs font-medium text-[#d5e3dc]">
+              Quiet in the stands
             </p>
-            <p className="mt-1 text-[11px]">
-              Drop a message below to kick off the match banter.
-            </p>
+            <p className="mt-1 text-[11px]">Send the first cheer below!</p>
           </div>
         ) : (
           messages.map((msg) => {
-            const isMine =
-              user?.id && String(msg.userId) === String(user.id);
+            const isMine = user?.id && String(msg.userId) === String(user.id);
             return (
               <div
                 key={msg._id}
@@ -178,10 +173,10 @@ export default function ChatPanel({ matchId, incomingChat }) {
                   isMine ? "items-end" : "items-start"
                 }`}
               >
-                <div className="mb-1 flex items-center gap-1.5 px-1 text-[10px] text-slate-400">
+                <div className="mb-1 flex items-center gap-1.5 px-1 text-[10px] text-[#98b4a8]">
                   <span
                     className={`font-semibold ${
-                      isMine ? "text-emerald-300" : "text-slate-300"
+                      isMine ? "text-[#f2c96b]" : "text-[#d5e3dc]"
                     }`}
                   >
                     {isMine ? "You" : msg.username}
@@ -190,10 +185,10 @@ export default function ChatPanel({ matchId, incomingChat }) {
                   <span>{formatTime(msg.createdAt)}</span>
                 </div>
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed break-words ${
+                  className={`max-w-[86%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed break-words ${
                     isMine
-                      ? "rounded-tr-sm border border-emerald-500/30 bg-emerald-500/20 text-emerald-50"
-                      : "rounded-tl-sm border border-slate-700/70 bg-slate-800/80 text-slate-100"
+                      ? "rounded-tr-sm bg-[#f2c96b]/20 text-[#fff8e6] ring-1 ring-[#f2c96b]/40"
+                      : "rounded-tl-sm bg-[#133b2e] text-white ring-1 ring-[#72b296]/20"
                   }`}
                 >
                   {msg.text}
@@ -205,46 +200,42 @@ export default function ChatPanel({ matchId, incomingChat }) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Send Error */}
       {sendError && (
-        <div className="mx-3 mb-2 flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-          <ShieldAlert size={14} className="mt-0.5 shrink-0 text-amber-400" />
+        <div
+          role="alert"
+          className="mx-3 mb-2 flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-[11px] text-amber-100"
+        >
+          <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[#f2c96b]" />
           <span>{sendError}</span>
         </div>
       )}
 
-      {/* Composer */}
       <form
         onSubmit={handleSend}
-        className="border-t border-slate-800/80 bg-slate-950/40 p-3"
+        className="border-t border-[#72b296]/15 bg-[#061a14]/80 p-2.5"
       >
-        <div className="flex items-end gap-2">
-          <div className="relative flex-1">
-            <input
-              type="text"
-              value={text}
-              maxLength={500}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (sendError) setSendError("");
-              }}
-              placeholder="Say something about this match..."
-              className="w-full rounded-xl border border-slate-700/80 bg-slate-900/90 py-2.5 pr-12 pl-3 text-xs text-white placeholder-slate-500 outline-none transition focus:border-emerald-500"
-            />
-            <span className="pointer-events-none absolute right-2.5 bottom-2.5 font-mono text-[10px] text-slate-500">
-              {text.length}/500
-            </span>
-          </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={text}
+            maxLength={500}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (sendError) setSendError("");
+            }}
+            placeholder="Message the crowd..."
+            className="min-h-[44px] flex-1 rounded-full border border-[#72b296]/25 bg-[#0c261e] px-4 text-sm text-white placeholder-[#698b7d] outline-none transition focus:border-[#f2c96b]"
+          />
           <button
             type="submit"
             disabled={sending || !text.trim()}
-            className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="gold-pill flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full transition hover:brightness-105 active:scale-95 disabled:opacity-40"
             aria-label="Send message"
           >
             {sending ? (
               <Loader2 size={16} className="animate-spin" />
             ) : (
-              <Send size={15} />
+              <Send size={16} />
             )}
           </button>
         </div>

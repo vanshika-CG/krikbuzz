@@ -7,40 +7,38 @@ export default function LeaderboardTable({
 }) {
   if (!leaderboard.length) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-4 py-8 text-center">
-        <Trophy size={26} className="mx-auto mb-2.5 text-slate-600" />
-        <p className="text-sm font-medium text-slate-300">
+      <div className="stadium-subcard rounded-2xl border-dashed px-4 py-8 text-center">
+        <Trophy size={24} className="mx-auto mb-2 text-[#5c7c6f]" />
+        <p className="text-sm font-medium text-[#d5e3dc]">
           No scored predictions yet
         </p>
-        <p className="mt-1 text-xs text-slate-500">
-          Points appear automatically as each predicted over finishes.
+        <p className="mt-1 text-xs text-[#87a699]">
+          Points appear automatically after each over.
         </p>
       </div>
     );
   }
 
   const getRankStyle = (idx) => {
-    if (idx === 0)
-      return "bg-amber-400/20 text-amber-300 border-amber-400/40";
-    if (idx === 1)
-      return "bg-slate-300/20 text-slate-200 border-slate-300/40";
-    if (idx === 2)
-      return "bg-orange-400/20 text-orange-300 border-orange-400/40";
-    return "bg-slate-800/80 text-slate-400 border-slate-700/70";
+    if (idx === 0) return "bg-[#f2c96b]/20 text-[#f5d88f] border-[#f2c96b]/55";
+    if (idx === 1) return "bg-white/15 text-white border-white/35";
+    if (idx === 2) return "bg-amber-600/25 text-amber-200 border-amber-500/45";
+    return "bg-[#113429] text-[#98b4a8] border-[#72b296]/25";
   };
 
   if (compact) {
     return (
       <div className="space-y-2">
         {leaderboard.slice(0, 8).map((entry, idx) => {
-          const isMe = currentUserId && String(entry.userId) === String(currentUserId);
+          const isMe =
+            currentUserId && String(entry.userId) === String(currentUserId);
           return (
             <div
               key={entry.userId || idx}
-              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-sm transition ${
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-sm ${
                 isMe
-                  ? "border-emerald-500/40 bg-emerald-500/10"
-                  : "border-slate-800/80 bg-slate-950/40"
+                  ? "border-[#f2c96b]/45 bg-[#f2c96b]/10"
+                  : "border-[#72b296]/15 bg-[#061a14]/60"
               }`}
             >
               <div className="flex min-w-0 items-center gap-2.5">
@@ -51,21 +49,21 @@ export default function LeaderboardTable({
                 >
                   {idx + 1}
                 </span>
-                <span className="truncate font-medium text-slate-100">
+                <span className="truncate font-medium text-white">
                   {entry.name}
                   {isMe && (
-                    <span className="ml-1.5 text-[10px] font-bold text-emerald-400 uppercase">
+                    <span className="ml-1.5 text-[10px] font-bold text-[#f2c96b] uppercase">
                       You
                     </span>
                   )}
                 </span>
               </div>
-              <div className="shrink-0 text-right">
-                <span className="font-mono text-sm font-bold text-emerald-300 tabular-nums">
-                  {entry.totalPoints}
+              <span className="shrink-0 font-mono text-sm font-bold text-[#f2c96b] tabular-nums">
+                {entry.totalPoints}
+                <span className="ml-1 font-sans text-[10px] font-normal text-[#87a699]">
+                  pts
                 </span>
-                <span className="ml-1 text-[10px] text-slate-500">pts</span>
-              </div>
+              </span>
             </div>
           );
         })}
@@ -74,11 +72,59 @@ export default function LeaderboardTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-800/80 bg-[#0d1526]/85">
-      <div className="overflow-x-auto">
+    <div className="stadium-card overflow-hidden rounded-3xl">
+      {/* Mobile stacked rows */}
+      <div className="divide-y divide-[#72b296]/12 sm:hidden">
+        {leaderboard.map((entry, idx) => {
+          const accuracy =
+            entry.totalPredictions > 0
+              ? Math.round((entry.correctPredictions / entry.totalPredictions) * 100)
+              : 0;
+          const isMe =
+            currentUserId && String(entry.userId) === String(currentUserId);
+
+          return (
+            <div
+              key={entry.userId || idx}
+              className={`flex items-center justify-between gap-3 px-4 py-3 ${
+                isMe ? "bg-[#f2c96b]/10" : ""
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold ${getRankStyle(
+                    idx
+                  )}`}
+                >
+                  {idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-white">
+                    {entry.name}
+                    {isMe && (
+                      <span className="ml-1.5 text-[10px] font-bold text-[#f2c96b] uppercase">
+                        You
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#98b4a8]">
+                    {entry.correctPredictions}/{entry.totalPredictions} exact · {accuracy}%
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 font-score text-2xl font-extrabold text-[#f2c96b]">
+                {entry.totalPoints}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[540px] text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-800/90 bg-slate-950/50 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            <tr className="border-b border-[#72b296]/15 bg-[#061a14]/65 text-[11px] font-semibold tracking-wider text-[#98b4a8] uppercase">
               <th className="px-5 py-3.5">Rank</th>
               <th className="px-5 py-3.5">Fan</th>
               <th className="px-5 py-3.5 text-center">
@@ -86,7 +132,7 @@ export default function LeaderboardTable({
                   <Target size={13} /> Exact
                 </span>
               </th>
-              <th className="px-5 py-3.5 text-center">Predictions</th>
+              <th className="px-5 py-3.5 text-center">Picks</th>
               <th className="px-5 py-3.5 text-center">Accuracy</th>
               <th className="px-5 py-3.5 text-right">
                 <span className="inline-flex items-center gap-1">
@@ -95,7 +141,7 @@ export default function LeaderboardTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-[#72b296]/12">
             {leaderboard.map((entry, idx) => {
               const accuracy =
                 entry.totalPredictions > 0
@@ -110,9 +156,7 @@ export default function LeaderboardTable({
                 <tr
                   key={entry.userId || idx}
                   className={`transition ${
-                    isMe
-                      ? "bg-emerald-500/10"
-                      : "hover:bg-slate-800/35"
+                    isMe ? "bg-[#f2c96b]/10" : "hover:bg-white/[0.03]"
                   }`}
                 >
                   <td className="px-5 py-3.5">
@@ -126,33 +170,31 @@ export default function LeaderboardTable({
                   </td>
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-slate-700 to-slate-800 text-xs font-bold text-slate-200">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#154233] text-xs font-bold text-[#f2c96b]">
                         {(entry.name || "F").slice(0, 1).toUpperCase()}
                       </span>
-                      <div>
-                        <p className="font-semibold text-white">
-                          {entry.name}
-                          {isMe && (
-                            <span className="ml-2 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 uppercase">
-                              You
-                            </span>
-                          )}
-                        </p>
-                      </div>
+                      <p className="font-semibold text-white">
+                        {entry.name}
+                        {isMe && (
+                          <span className="ml-2 rounded-full bg-[#f2c96b]/20 px-2 py-0.5 text-[10px] font-bold text-[#f2c96b] uppercase">
+                            You
+                          </span>
+                        )}
+                      </p>
                     </div>
                   </td>
-                  <td className="px-5 py-3.5 text-center font-mono text-slate-200 tabular-nums">
+                  <td className="px-5 py-3.5 text-center font-mono text-[#e4efe9] tabular-nums">
                     {entry.correctPredictions}
                   </td>
-                  <td className="px-5 py-3.5 text-center font-mono text-slate-400 tabular-nums">
+                  <td className="px-5 py-3.5 text-center font-mono text-[#98b4a8] tabular-nums">
                     {entry.totalPredictions}
                   </td>
                   <td className="px-5 py-3.5 text-center">
-                    <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums">
+                    <span className="rounded-full bg-[#154233] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#c5e2d5] tabular-nums">
                       {accuracy}%
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 text-right font-display text-lg font-bold text-emerald-300 tabular-nums">
+                  <td className="px-5 py-3.5 text-right font-score text-xl font-extrabold text-[#f2c96b]">
                     {entry.totalPoints}
                   </td>
                 </tr>

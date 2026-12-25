@@ -4,8 +4,8 @@
   "description": "Real-time cricket scores, AI commentary, predictions, and live fan chat.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060b14",
-  "theme_color": "#060b14",
+  "background_color": "#061a14",
+  "theme_color": "#061a14",
   "icons": [
     {
       "src": "/favicon.svg",

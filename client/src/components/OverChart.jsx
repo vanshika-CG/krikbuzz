@@ -1,7 +1,7 @@
 export default function OverChart({ overs = [] }) {
   if (!overs.length) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-8 text-center text-sm text-slate-400">
+      <div className="stadium-subcard rounded-2xl border-dashed p-8 text-center text-sm text-[#98b4a8]">
         Overs chart will appear once deliveries are bowled.
       </div>
     );
@@ -10,72 +10,70 @@ export default function OverChart({ overs = [] }) {
   const maxRuns = Math.max(12, ...overs.map((o) => o.runs));
 
   return (
-    <div className="rounded-2xl border border-slate-800/80 bg-[#0d1526]/80 p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
+    <div className="stadium-card rounded-3xl p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h4 className="font-display text-sm font-bold text-white">
-            Manhattan — Runs Per Over
+          <h4 className="font-display text-xl font-extrabold text-white uppercase">
+            Runs Per Over
           </h4>
-          <p className="text-xs text-slate-400">
-            Color-coded by prediction bucket (0–5, 6–10, 11+)
+          <p className="text-[11px] text-[#98b4a8]">
+            Colored by prediction bucket
           </p>
         </div>
-        <div className="hidden items-center gap-3 text-[11px] text-slate-400 sm:flex">
+        <div className="flex items-center gap-2.5 text-[10px] text-[#a5c2b6]">
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-slate-500" /> 0–5
+            <span className="h-2 w-2 rounded-sm bg-[#2e6b56]" /> 0–5
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> 6–10
+            <span className="h-2 w-2 rounded-sm bg-sky-400" /> 6–10
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> 11+
+            <span className="h-2 w-2 rounded-sm bg-[#f2c96b]" /> 11+
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Wkt
+            <span className="h-2 w-2 rounded-full bg-rose-500" /> W
           </span>
         </div>
       </div>
 
-      <div className="custom-scroll overflow-x-auto pb-2">
-        <div className="flex h-44 min-w-max items-end gap-3 px-1 pt-6">
+      <div className="custom-scroll overflow-x-auto pb-1">
+        <div className="flex h-40 min-w-max items-end gap-2.5 px-1 pt-5 sm:gap-3">
           {overs.map((ov) => {
             const heightPct = Math.max(8, Math.round((ov.runs / maxRuns) * 100));
             const barColor =
               ov.bucket === "11+"
-                ? "from-emerald-400 to-teal-600"
+                ? "from-[#eabf58] to-[#f7e0a0]"
                 : ov.bucket === "6-10"
-                ? "from-sky-400 to-blue-600"
-                : "from-slate-400 to-slate-600";
+                ? "from-sky-500 to-sky-300"
+                : "from-[#1e5240] to-[#348066]";
 
             return (
               <div
                 key={ov.key}
-                className="group flex w-10 flex-col items-center gap-1.5"
+                className="group flex w-9 flex-col items-center gap-1 sm:w-10"
                 title={`Over ${ov.over}: ${ov.runs} runs, ${ov.wickets} wicket(s)`}
               >
-                {/* Wicket markers */}
-                <div className="flex min-h-[14px] items-center justify-center gap-0.5">
+                <div className="flex min-h-[12px] items-center justify-center gap-0.5">
                   {Array.from({ length: ov.wickets }).map((_, i) => (
                     <span
                       key={i}
-                      className="h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-rose-500/30"
+                      className="h-2 w-2 rounded-full bg-rose-500 ring-2 ring-rose-500/30"
                     />
                   ))}
                 </div>
 
-                {/* Bar container */}
-                <div className="relative flex h-28 w-full items-end justify-center">
+                <div className="relative flex h-24 w-full items-end justify-center">
                   <div
-                    className={`relative flex w-7 items-start justify-center rounded-t-lg bg-gradient-to-t ${barColor} transition-all duration-300 group-hover:brightness-110`}
+                    className={`relative flex w-6 items-start justify-center rounded-t-md bg-gradient-to-t sm:w-7 ${barColor}`}
                     style={{ height: `${heightPct}%` }}
                   >
-                    <span className="absolute -top-5 font-mono text-[11px] font-bold text-slate-200 tabular-nums">
+                    <span className="absolute -top-4.5 font-mono text-[10px] font-bold text-[#e6f1ec] tabular-nums">
                       {ov.runs}
                     </span>
                   </div>
                 </div>
 
-                <span className="font-mono text-[11px] font-semibold text-slate-400">
+                <span className="font-mono text-[10px] font-semibold text-[#98b4a8]">
                   O{ov.over}
                 </span>
               </div>

@@ -117,10 +117,10 @@ export default function AdminDashboard() {
       setBusyMatch(m.matchId);
       if (m.simulatorRunning) {
         await stopSimulatorApi(m.matchId);
-        showToast(`Stopped server auto-sim for #${m.matchId}`, "info");
+        showToast(`Stopped auto-sim for #${m.matchId}`, "info");
       } else {
         await startSimulatorApi(m.matchId, 2500);
-        showToast(`Server auto-sim started for #${m.matchId}`, "success");
+        showToast(`Auto-sim started for #${m.matchId}`, "success");
       }
       loadMatches();
     } catch (err) {
@@ -166,34 +166,34 @@ export default function AdminDashboard() {
 
   if (!isAdmin) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-20 text-center">
-        <div className="rounded-3xl border border-slate-800 bg-[#0d1526] p-8">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+      <main className="mx-auto max-w-md px-4 py-16 text-center">
+        <div className="stadium-card rounded-3xl p-7">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#f2c96b]/20 text-[#f2c96b]">
             <Lock size={26} />
           </div>
-          <h1 className="font-display text-2xl font-bold text-white">
-            Admin Access Required
+          <h1 className="font-display text-3xl font-extrabold text-white uppercase">
+            Admin Access Only
           </h1>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-[#98b4a8]">
             {isAuthenticated
-              ? "Your current account has fan permissions. Sign in with an admin account to create matches and control simulation."
-              : "Sign in with your administrator credentials to access the Krikbuzz Match Studio."}
+              ? "Your account has fan permissions. Sign in with an admin account to manage matches."
+              : "Sign in with administrator credentials to open Match Studio."}
           </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
             <button
               type="button"
               onClick={() =>
                 openAuthModal("login", "Sign in with an admin account.")
               }
-              className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-300"
+              className="gold-pill min-h-[46px] rounded-full px-6 text-sm font-bold"
             >
               Sign In as Admin
             </button>
             <Link
               to="/"
-              className="rounded-xl border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-full border border-[#72b296]/30 px-6 text-sm font-semibold text-[#e4efe9] hover:bg-[#133b2e]"
             >
-              Back to Matches
+              Back to Home
             </Link>
           </div>
         </div>
@@ -202,92 +202,91 @@ export default function AdminDashboard() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
-            <ShieldCheck size={13} />
-            Administrator Console
+          <span className="gold-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase">
+            <ShieldCheck size={12} />
+            Administrator
           </span>
-          <h1 className="mt-3 font-display text-3xl font-bold text-white">
-            Admin Match Studio
+          <h1 className="mt-2.5 font-display text-4xl font-extrabold text-white uppercase">
+            Match Studio
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Create matches, run server-side auto-simulation, and manage match
-            lifecycle.
+          <p className="mt-1 text-xs text-[#98b4a8] sm:text-sm">
+            Launch matches, control server-side simulation & manage lifecycle.
           </p>
         </div>
 
         <button
           type="button"
           onClick={loadMatches}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0d1526] px-3.5 py-2 text-xs font-semibold text-emerald-400 transition hover:border-emerald-500/40"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#f2c96b]/35 bg-[#0c261e] px-4 text-xs font-semibold text-[#f2c96b] hover:border-[#f2c96b]"
         >
-          <RefreshCw size={14} />
-          Sync Matches
+          <RefreshCw size={13} />
+          Sync
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Create Match Form */}
+      <div className="grid gap-5 lg:grid-cols-12">
         <section className="lg:col-span-4">
-          <div className="rounded-2xl border border-slate-800/90 bg-[#0d1526]/90 p-5">
-            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-white">
-              <PlusCircle size={18} className="text-emerald-400" />
-              Create New Match
+          <div className="stadium-card rounded-3xl p-5">
+            <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold text-white uppercase">
+              <PlusCircle size={18} className="text-[#f2c96b]" />
+              Create Match
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Starts immediately at Over 1.1 with full batting & bowling squads.
+            <p className="mt-1 text-xs text-[#98b4a8]">
+              Starts live at Over 1.1 with auto-assigned squads.
             </p>
 
-            <form onSubmit={handleCreate} className="mt-5 space-y-4">
+            <form onSubmit={handleCreate} className="mt-4 space-y-3.5">
               <div>
-                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-[#b7cec4] uppercase">
                   Match ID
                 </label>
                 <input
                   type="text"
                   value={matchId}
                   onChange={(e) => setMatchId(e.target.value)}
-                  placeholder="e.g. ind-eng-t20"
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-500"
+                  placeholder="ind-eng-t20"
+                  className="min-h-[44px] w-full rounded-2xl border border-[#72b296]/25 bg-[#061a14] px-3.5 text-sm text-white placeholder-[#5d7d70] outline-none focus:border-[#f2c96b]"
                 />
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
-                  Team 1 (Batting First)
-                </label>
-                <input
-                  type="text"
-                  value={team1}
-                  onChange={(e) => setTeam1(e.target.value)}
-                  placeholder="e.g. India"
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-500"
-                />
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-[#b7cec4] uppercase">
+                    Team 1
+                  </label>
+                  <input
+                    type="text"
+                    value={team1}
+                    onChange={(e) => setTeam1(e.target.value)}
+                    placeholder="India"
+                    className="min-h-[44px] w-full rounded-2xl border border-[#72b296]/25 bg-[#061a14] px-3.5 text-sm text-white placeholder-[#5d7d70] outline-none focus:border-[#f2c96b]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-[#b7cec4] uppercase">
+                    Team 2
+                  </label>
+                  <input
+                    type="text"
+                    value={team2}
+                    onChange={(e) => setTeam2(e.target.value)}
+                    placeholder="England"
+                    className="min-h-[44px] w-full rounded-2xl border border-[#72b296]/25 bg-[#061a14] px-3.5 text-sm text-white placeholder-[#5d7d70] outline-none focus:border-[#f2c96b]"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
-                  Team 2 (Bowling First)
-                </label>
-                <input
-                  type="text"
-                  value={team2}
-                  onChange={(e) => setTeam2(e.target.value)}
-                  placeholder="e.g. England"
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-wider text-[#b7cec4] uppercase">
                   Overs Per Innings
                 </label>
                 <select
                   value={maxOvers}
                   onChange={(e) => setMaxOvers(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
+                  className="min-h-[44px] w-full rounded-2xl border border-[#72b296]/25 bg-[#061a14] px-3.5 text-sm text-white outline-none focus:border-[#f2c96b]"
                 >
                   <option value={2}>2 overs (Quick Demo)</option>
                   <option value={5}>5 overs (T5 Blitz)</option>
@@ -298,7 +297,10 @@ export default function AdminDashboard() {
               </div>
 
               {formError && (
-                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200"
+                >
                   {formError}
                 </div>
               )}
@@ -306,7 +308,7 @@ export default function AdminDashboard() {
               <button
                 type="submit"
                 disabled={creating}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
+                className="gold-pill flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-sm font-extrabold uppercase tracking-wide transition hover:brightness-105 disabled:opacity-60"
               >
                 {creating ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -319,29 +321,27 @@ export default function AdminDashboard() {
           </div>
         </section>
 
-        {/* Match Controls */}
         <section className="lg:col-span-8">
-          <div className="rounded-2xl border border-slate-800/90 bg-[#0d1526]/90 p-5">
-            <h2 className="font-display text-lg font-bold text-white">
-              All Matches ({matches.length})
+          <div className="stadium-card rounded-3xl p-4 sm:p-5">
+            <h2 className="font-display text-2xl font-extrabold text-white uppercase">
+              Matches ({matches.length})
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Auto-simulation runs on the backend server so it persists across
-              browser refreshes and tabs.
+            <p className="mt-1 text-xs text-[#98b4a8]">
+              Server-side simulators persist even when you close the browser.
             </p>
 
             {loading ? (
-              <div className="mt-5 space-y-3">
+              <div className="mt-4 space-y-3">
                 {[1, 2].map((i) => (
-                  <div key={i} className="skeleton h-20 rounded-xl" />
+                  <div key={i} className="skeleton h-24 rounded-2xl" />
                 ))}
               </div>
             ) : matches.length === 0 ? (
-              <p className="mt-6 text-sm text-slate-500">
-                No matches found. Create one using the form.
+              <p className="mt-6 text-sm text-[#87a699]">
+                No matches yet. Launch one from the form.
               </p>
             ) : (
-              <div className="mt-5 space-y-3">
+              <div className="mt-4 space-y-3">
                 {matches.map((m) => {
                   const score = m.score || {};
                   const isLive = m.status === "live";
@@ -350,118 +350,111 @@ export default function AdminDashboard() {
                   return (
                     <div
                       key={m.matchId}
-                      className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4"
+                      className="stadium-subcard flex flex-col gap-3 rounded-2xl p-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex -space-x-2">
-                            <TeamAvatar name={m.team1} size="sm" />
-                            <TeamAvatar name={m.team2} size="sm" />
-                          </div>
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-display text-sm font-bold text-white">
-                                {m.team1} vs {m.team2}
-                              </p>
-                              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                                #{m.matchId}
-                              </span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                  isLive
-                                    ? "bg-emerald-500/15 text-emerald-300"
-                                    : "bg-slate-800 text-slate-400"
-                                }`}
-                              >
-                                {m.status}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 font-mono text-xs text-emerald-300">
-                              Inn {m.innings || 1} · {score.runs ?? m.totalRuns ?? 0}/
-                              {score.wickets ?? m.wickets ?? 0} ·{" "}
-                              {score.overs ?? "0.0"}/{m.maxOvers || 20} ov
-                              {m.result ? ` · ${m.result}` : ""}
-                            </p>
-                          </div>
+                      <div className="flex items-center gap-3">
+                        <div className="flex -space-x-2">
+                          <TeamAvatar name={m.team1} size="sm" />
+                          <TeamAvatar name={m.team2} size="sm" />
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-display text-lg font-extrabold text-white uppercase">
+                              {m.team1} vs {m.team2}
+                            </p>
+                            <span className="rounded-full bg-[#133b2e] px-2 py-0.5 font-mono text-[10px] text-[#c4d8cf]">
+                              #{m.matchId}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                isLive
+                                  ? "bg-[#f2c96b]/20 text-[#f2c96b]"
+                                  : "bg-white/10 text-[#98b4a8]"
+                              }`}
+                            >
+                              {m.status}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-mono text-xs text-[#f2c96b]">
+                            Inn {m.innings || 1} · {score.runs ?? m.totalRuns ?? 0}/
+                            {score.wickets ?? m.wickets ?? 0} ({score.overs ?? "0.0"}/
+                            {m.maxOvers || 20} ov)
+                            {m.result ? ` · ${m.result}` : ""}
+                          </p>
+                        </div>
+                      </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isLive && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isLive && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleSimulateOne(m.matchId)}
+                              className="gold-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition hover:brightness-105 disabled:opacity-50"
+                            >
+                              <Zap size={13} />
+                              Bowl
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleToggleServerSim(m)}
+                              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition disabled:opacity-50 ${
+                                m.simulatorRunning
+                                  ? "border-rose-400/50 bg-rose-500/20 text-rose-200"
+                                  : "border-[#f2c96b]/45 bg-[#103227] text-[#f2c96b]"
+                              }`}
+                            >
+                              {m.simulatorRunning ? (
+                                <>
+                                  <Square size={11} fill="currentColor" /> Stop
+                                </>
+                              ) : (
+                                <>
+                                  <Play size={11} fill="currentColor" /> Auto
+                                </>
+                              )}
+                            </button>
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleToggleStatus(m)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#72b296]/30 bg-[#103227] px-3.5 text-xs font-semibold text-[#e4efe9] hover:bg-[#174637] disabled:opacity-50"
+                        >
+                          {isLive ? (
                             <>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleSimulateOne(m.matchId)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 disabled:opacity-50"
-                              >
-                                <Zap size={12} />
-                                Bowl
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleToggleServerSim(m)}
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
-                                  m.simulatorRunning
-                                    ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
-                                    : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                                }`}
-                              >
-                                {m.simulatorRunning ? (
-                                  <>
-                                    <Square size={10} fill="currentColor" /> Stop
-                                    Auto
-                                  </>
-                                ) : (
-                                  <>
-                                    <Play size={10} fill="currentColor" /> Start
-                                    Auto
-                                  </>
-                                )}
-                              </button>
+                              <Flag size={12} /> End
+                            </>
+                          ) : (
+                            <>
+                              <RotateCcw size={12} /> Reopen
                             </>
                           )}
+                        </button>
 
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleToggleStatus(m)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-500 disabled:opacity-50"
-                            title={
-                              isLive ? "Mark completed" : "Reopen as live"
-                            }
-                          >
-                            {isLive ? (
-                              <>
-                                <Flag size={12} /> End
-                              </>
-                            ) : (
-                              <>
-                                <RotateCcw size={12} /> Reopen
-                              </>
-                            )}
-                          </button>
+                        <Link
+                          to={`/match/${encodeURIComponent(m.matchId)}`}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#72b296]/30 bg-[#103227] px-3.5 text-xs font-semibold text-[#f2c96b] hover:border-[#f2c96b]"
+                        >
+                          Open
+                          <ExternalLink size={12} />
+                        </Link>
 
-                          <Link
-                            to={`/match/${encodeURIComponent(m.matchId)}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:border-emerald-500/50"
-                          >
-                            Open
-                            <ExternalLink size={12} />
-                          </Link>
-
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleDelete(m)}
-                            className="inline-flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
-                            title="Delete match"
-                            aria-label={`Delete match ${m.matchId}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDelete(m)}
+                          className="ml-auto inline-flex min-h-[38px] w-[38px] items-center justify-center rounded-full border border-rose-500/35 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
+                          title="Delete match"
+                          aria-label={`Delete match ${m.matchId}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </div>
                   );

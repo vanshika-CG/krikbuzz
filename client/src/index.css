@@ -1,21 +1,28 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Barlow Condensed", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
   color-scheme: dark;
-  --bg-canvas: #060b14;
-  --bg-surface: #0d1526;
-  --bg-elevated: #111c33;
-  --border-subtle: rgba(148, 163, 184, 0.14);
+  --bg-canvas: #061a14;
+  --bg-deep: #04120e;
+  --bg-card: #0c261e;
+  --bg-card-elevated: #113429;
+  --border-forest: rgba(114, 178, 150, 0.18);
+  --border-gold: rgba(242, 201, 107, 0.45);
+  --gold: #f2c96b;
+  --gold-soft: #f5d88f;
+  --ink-primary: #f5f8f6;
+  --ink-muted: #98b4a8;
 }
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -23,48 +30,93 @@ body {
   margin: 0;
   min-height: 100%;
   background: var(--bg-canvas);
-  color: #f1f5f9;
+  color: var(--ink-primary);
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 body {
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.14), transparent 65%),
-    radial-gradient(ellipse 50% 40% at 90% 10%, rgba(56, 189, 248, 0.08), transparent 60%);
+    radial-gradient(ellipse 85% 45% at 15% -10%, rgba(28, 112, 82, 0.34), transparent 62%),
+    radial-gradient(ellipse 75% 42% at 88% -8%, rgba(242, 201, 107, 0.08), transparent 55%),
+    linear-gradient(180deg, #061c15 0%, #051611 45%, #04120e 100%);
   background-attachment: fixed;
 }
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: 0.015em;
 }
 
 .font-score {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle scrollbars */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .custom-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 .custom-scroll::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
-  border-radius: 9999px;
+  background: transparent;
 }
 
 .custom-scroll::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.4);
+  background: rgba(152, 180, 168, 0.25);
   border-radius: 9999px;
 }
 
 .custom-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.55);
+  background: rgba(242, 201, 107, 0.55);
+}
+
+/* Stadium forest cards matching reference */
+.stadium-card {
+  background: linear-gradient(180deg, rgba(16, 48, 38, 0.92) 0%, rgba(10, 34, 27, 0.96) 100%);
+  border: 1px solid var(--border-forest);
+  box-shadow: 0 12px 32px -18px rgba(0, 0, 0, 0.65);
+}
+
+.stadium-subcard {
+  background: rgba(6, 26, 20, 0.68);
+  border: 1px solid rgba(114, 178, 150, 0.14);
+}
+
+.glass-forest {
+  background: rgba(6, 24, 18, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.gold-pill {
+  background: linear-gradient(180deg, #f6dc93 0%, #eabf58 100%);
+  color: #061a14;
+  box-shadow: 0 6px 18px -6px rgba(242, 201, 107, 0.45);
+}
+
+.gold-outline-pill {
+  background: rgba(6, 26, 20, 0.65);
+  border: 1.5px solid rgba(242, 201, 107, 0.58);
+  color: #f8f5ec;
 }
 
 @keyframes fadeUp {
@@ -78,13 +130,24 @@ body {
   }
 }
 
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes popIn {
   0% {
     opacity: 0;
-    transform: scale(0.88);
+    transform: scale(0.84);
   }
   70% {
-    transform: scale(1.04);
+    transform: scale(1.06);
   }
   100% {
     opacity: 1;
@@ -102,27 +165,24 @@ body {
 }
 
 .animate-fade-up {
-  animation: fadeUp 0.28s ease-out both;
+  animation: fadeUp 0.24s ease-out both;
+}
+
+.animate-sheet-up {
+  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-pop-in {
-  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: popIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .skeleton {
   background: linear-gradient(
     90deg,
-    rgba(30, 41, 59, 0.55) 25%,
-    rgba(51, 65, 85, 0.65) 50%,
-    rgba(30, 41, 59, 0.55) 75%
+    rgba(16, 48, 38, 0.85) 25%,
+    rgba(25, 72, 57, 0.9) 50%,
+    rgba(16, 48, 38, 0.85) 75%
   );
   background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
-}
-
-.glass-panel {
-  background: rgba(13, 21, 38, 0.78);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  animation: shimmer 1.35s ease-in-out infinite;
 }
