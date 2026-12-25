@@ -101,4 +101,10 @@ export const sendChatMessageApi = (matchId, text) =>
 export const askMatchApi = (matchId, question) =>
   api.post(`/matches/${encodeURIComponent(matchId)}/ask`, { question });
 
+// Web Push Notifications (Wickets)
+export const getPushPublicKeyApi = () => api.get("/push/public-key");
+export const subscribePushApi = (payload) => api.post("/push/subscribe", payload);
+export const unsubscribePushApi = (endpoint) =>
+  api.delete("/push/unsubscribe", { data: { endpoint } });
+
 export default api;

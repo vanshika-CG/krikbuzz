@@ -6,6 +6,7 @@ import {
   processBallCommentary,
   processInningsSummary,
 } from "../services/commentaryService.js";
+import { sendWicketPushNotifications } from "../services/pushService.js";
 import {
   getTeamPlayers,
   getBowlersForTeam,
@@ -291,6 +292,17 @@ const generateOneBall = async (matchId) => {
   processBallCommentary(ballData._id, matchId).catch((error) => {
     console.error("Commentary error:", error.message);
   });
+
+  if (ballData.wicket) {
+    sendWicketPushNotifications(matchId, {
+      title: `WICKET! ${matchId.toUpperCase()}`,
+      body: `${ballData.batter || "Batter"} out (${ballData.dismissalType || "out"}) — Over ${ballData.over}.${ballData.ball}`,
+      url: `/match/${matchId}`,
+      tag: `wicket-${matchId}-${ballData.seq}`,
+    }).catch((error) => {
+      console.error("Wicket push notification error:", error.message);
+    });
+  }
 
   if (endedInnings !== null) {
     processInningsSummary(matchId, endedInnings).catch((error) => {

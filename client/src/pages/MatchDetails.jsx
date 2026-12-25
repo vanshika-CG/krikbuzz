@@ -18,6 +18,8 @@ import {
   Activity,
   Volume2,
   VolumeX,
+  Bell,
+  BellOff,
   Flag,
 } from "lucide-react";
 import {
@@ -27,6 +29,9 @@ import {
   simulateBallApi,
   startSimulatorApi,
   stopSimulatorApi,
+  getPushPublicKeyApi,
+  subscribePushApi,
+  unsubscribePushApi,
   getErrorMessage,
 } from "../services/api";
 import { createMatchSocket } from "../services/socket";
@@ -63,6 +68,14 @@ export default function MatchDetails() {
   const [incomingChat, setIncomingChat] = useState(null);
   const [scoredSignal, setScoredSignal] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [alertsEnabled, setAlertsEnabled] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted" &&
+      localStorage.getItem("krikbuzz_wicket_alerts") === "1"
+  );
+  const [isOfflineSnapshot, setIsOfflineSnapshot] = useState(false);
 
   // Tabs
   const [mainTab, setMainTab] = useState("commentary"); // commentary | overs | stats
@@ -75,10 +88,99 @@ export default function MatchDetails() {
   const lastSeqRef = useRef(0);
   const replayingRef = useRef(true);
   const soundEnabledRef = useRef(false);
+  const alertsEnabledRef = useRef(alertsEnabled);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    alertsEnabledRef.current = alertsEnabled;
+  }, [alertsEnabled]);
+
+  const urlBase64ToUint8Array = (base64String) => {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i += 1) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  };
+
+  const handleToggleWicketAlerts = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      showToast("Browser notifications are not supported on this device.", "info");
+      return;
+    }
+
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      localStorage.setItem("krikbuzz_wicket_alerts", "0");
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const sub = await reg?.pushManager?.getSubscription();
+          if (sub) {
+            await unsubscribePushApi(sub.endpoint).catch(() => {});
+            await sub.unsubscribe().catch(() => {});
+          }
+        }
+      } catch {
+        // ignore unsubscribe error
+      }
+      showToast("Wicket push alerts muted.", "info");
+      return;
+    }
+
+    const permission =
+      Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+    if (permission !== "granted") {
+      showToast("Notification permission was denied by the browser.", "info");
+      return;
+    }
+
+    setAlertsEnabled(true);
+    localStorage.setItem("krikbuzz_wicket_alerts", "1");
+
+    // Upgrade to true background Web Push if server has VAPID keys and SW is supported
+    try {
+      if ("serviceWorker" in navigator && "PushManager" in window && match?.matchId) {
+        const { data } = await getPushPublicKeyApi();
+        if (data?.enabled && data?.publicKey) {
+          const reg =
+            (await navigator.serviceWorker.getRegistration()) ||
+            (await navigator.serviceWorker.register("/sw.js"));
+          await navigator.serviceWorker.ready;
+          const existing = await reg.pushManager.getSubscription();
+          const sub =
+            existing ||
+            (await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(data.publicKey),
+            }));
+          const json = sub.toJSON();
+          await subscribePushApi({
+            matchId: match.matchId,
+            endpoint: json.endpoint,
+            keys: json.keys,
+          });
+          showToast(
+            "Background wicket push alerts enabled (even when closed)!",
+            "success"
+          );
+          return;
+        }
+      }
+    } catch {
+      // Fall back gracefully to in-browser Notification API
+    }
+
+    showToast("Wicket alerts enabled!", "success");
+  };
 
   const refreshMatchMeta = useCallback(async () => {
     try {
@@ -145,13 +247,29 @@ export default function MatchDetails() {
 
         setMatch(found);
         setBalls(prevBalls);
+        setIsOfflineSnapshot(false);
         setLeaderboard(
           Array.isArray(lbRes.data?.leaderboard) ? lbRes.data.leaderboard : []
         );
       } catch (err) {
-        if (active) {
-          setError(getErrorMessage(err, "Unable to load match details."));
+        if (!active) return;
+        // Offline PWA fallback: load last cached scorecard from localStorage
+        try {
+          const cachedRaw = localStorage.getItem(`krikbuzz_cache_${id}`);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached?.match) {
+              setMatch(cached.match);
+              setBalls(Array.isArray(cached.balls) ? cached.balls : []);
+              setIsOfflineSnapshot(true);
+              setError("");
+              return;
+            }
+          }
+        } catch {
+          // ignore corrupted cache
         }
+        setError(getErrorMessage(err, "Unable to load match details."));
       } finally {
         if (active) setLoading(false);
       }
@@ -194,6 +312,22 @@ export default function MatchDetails() {
             "wicket",
             4500
           );
+          if (
+            alertsEnabledRef.current &&
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              new Notification(`WICKET! ${match?.team1 || ""} vs ${match?.team2 || ""}`.trim(), {
+                body: `${data.batter || "Batter"} out (${data.dismissalType || "out"}) — Over ${data.over}.${data.ball}`,
+                icon: "/favicon.svg",
+                tag: `wicket-${matchKey}-${data.seq}`,
+              });
+            } catch {
+              // ignore notification error
+            }
+          }
         } else if (data.batsmanRuns === 6) {
           if (soundEnabledRef.current) playMatchSound("six");
           showToast(`MASSIVE SIX! Over ${data.over}.${data.ball}`, "success", 3200);
@@ -281,7 +415,24 @@ export default function MatchDetails() {
     return () => {
       socket.disconnect();
     };
-  }, [match?.matchId, refreshLeaderboard, showToast]);
+  }, [match?.matchId, match?.team1, match?.team2, refreshLeaderboard, showToast]);
+
+  // Persist latest match scorecard locally for offline PWA viewing
+  useEffect(() => {
+    if (!match?.matchId || isOfflineSnapshot) return;
+    try {
+      localStorage.setItem(
+        `krikbuzz_cache_${match.matchId}`,
+        JSON.stringify({
+          match,
+          balls: balls.slice(-240),
+          savedAt: Date.now(),
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [match, balls, isOfflineSnapshot]);
 
   // Admin: simulate single ball
   const matchKeyForSim = match?.matchId;
@@ -458,6 +609,25 @@ export default function MatchDetails() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={handleToggleWicketAlerts}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+              alertsEnabled
+                ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                : "border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200"
+            }`}
+            aria-label={
+              alertsEnabled ? "Disable wicket alerts" : "Enable wicket alerts"
+            }
+            title="Toggle browser notifications for live wickets"
+          >
+            {alertsEnabled ? <Bell size={13} /> : <BellOff size={13} />}
+            <span className="hidden sm:inline">
+              {alertsEnabled ? "Alerts On" : "Alerts Off"}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSoundEnabled((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
               soundEnabled
@@ -484,7 +654,9 @@ export default function MatchDetails() {
             ) : (
               <WifiOff size={13} />
             )}
-            {socketState === "live"
+            {isOfflineSnapshot
+              ? "Offline Scorecard"
+              : socketState === "live"
               ? "Live Synced"
               : socketState === "reconnecting"
               ? "Reconnecting..."

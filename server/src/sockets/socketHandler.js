@@ -1,13 +1,73 @@
 import { Server } from "socket.io";
+import { WebSocketServer } from "ws";
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { createClient } from "redis";
 import { createAdapter } from "@socket.io/redis-adapter";
 
 let io;
+let wss;
 
 let redisPub;
 let redisSub;
+let redisWsSub;
+
+const WS_CHANNEL = "krikbuzz:ws";
+const nativeRooms = new Map(); // matchId -> Set<{ ws, replaying, pending, lastSeq }>
+
+const sendJson = (ws, payload) => {
+  if (ws.readyState === 1) {
+    ws.send(JSON.stringify(payload));
+  }
+};
+
+const addNativeClient = (matchId, state) => {
+  if (!nativeRooms.has(matchId)) {
+    nativeRooms.set(matchId, new Set());
+  }
+  nativeRooms.get(matchId).add(state);
+};
+
+const removeNativeClient = (matchId, state) => {
+  const room = nativeRooms.get(matchId);
+  if (!room) return;
+  room.delete(state);
+  if (room.size === 0) {
+    nativeRooms.delete(matchId);
+  }
+};
+
+const deliverToLocalNativeWs = (matchId, payload) => {
+  const room = nativeRooms.get(matchId);
+  if (!room || room.size === 0) return;
+
+  for (const client of room) {
+    if (client.ws.readyState !== 1) continue;
+
+    if (payload.type === "ball") {
+      if (client.replaying) {
+        client.pending.push(payload);
+        continue;
+      }
+      if (Number(payload.seq) > (client.lastSeq || 0)) {
+        sendJson(client.ws, payload);
+        client.lastSeq = Number(payload.seq);
+      }
+    } else {
+      sendJson(client.ws, payload);
+    }
+  }
+};
+
+const publishNativeWs = (matchId, payload) => {
+  if (redisPub?.isReady) {
+    redisPub
+      .publish(WS_CHANNEL, JSON.stringify({ matchId, payload }))
+      .catch((err) => console.error("Redis WS publish error:", err.message));
+  } else {
+    deliverToLocalNativeWs(matchId, payload);
+  }
+};
 
 export const getRedisClient = () => redisPub;
 
@@ -21,6 +81,7 @@ export const initializeSocket = async (server) => {
   // Create Redis publisher and subscriber
   redisPub = createClient({ url: redisUrl });
   redisSub = redisPub.duplicate();
+  redisWsSub = redisPub.duplicate();
 
   redisPub.on("error", (err) => {
     console.error("Redis Publisher Error:", err.message);
@@ -30,8 +91,27 @@ export const initializeSocket = async (server) => {
     console.error("Redis Subscriber Error:", err.message);
   });
 
-  // Connect both Redis clients
-  await Promise.all([redisPub.connect(), redisSub.connect()]);
+  redisWsSub.on("error", (err) => {
+    console.error("Redis WS Subscriber Error:", err.message);
+  });
+
+  // Connect all Redis clients
+  await Promise.all([
+    redisPub.connect(),
+    redisSub.connect(),
+    redisWsSub.connect(),
+  ]);
+
+  await redisWsSub.subscribe(WS_CHANNEL, (raw) => {
+    try {
+      const { matchId, payload } = JSON.parse(raw);
+      if (matchId && payload) {
+        deliverToLocalNativeWs(matchId, payload);
+      }
+    } catch (err) {
+      console.error("Redis WS message parse error:", err.message);
+    }
+  });
 
   console.log("Redis Publisher connected");
   console.log("Redis Subscriber connected");
@@ -118,11 +198,107 @@ export const initializeSocket = async (server) => {
     }
   });
 
+  // Native WebSocket endpoint at /ws?matchId=<id>&since=<seq>
+  wss = new WebSocketServer({ noServer: true });
+
+  server.on("upgrade", (req, socket, head) => {
+    try {
+      const parsedUrl = new URL(req.url || "/", "http://localhost");
+      if (parsedUrl.pathname !== "/ws") {
+        return; // Let Socket.IO handle /socket.io/
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit("connection", ws, req);
+      });
+    } catch {
+      socket.destroy();
+    }
+  });
+
+  wss.on("connection", async (ws, req) => {
+    let matchId;
+    let clientState = null;
+
+    try {
+      const parsedUrl = new URL(req.url || "/", "http://localhost");
+      matchId = parsedUrl.searchParams.get("matchId");
+      const sinceRaw = parsedUrl.searchParams.get("since") ?? "0";
+      const lastSeq = Number(sinceRaw);
+
+      if (
+        typeof matchId !== "string" ||
+        !matchId ||
+        !Number.isSafeInteger(lastSeq) ||
+        lastSeq < 0
+      ) {
+        ws.close(1008, "Invalid matchId or since parameter");
+        return;
+      }
+
+      const match = await Match.findOne({ matchId }).select("matchId").lean();
+      if (!match) {
+        ws.close(1008, "Match not found");
+        return;
+      }
+
+      clientState = {
+        ws,
+        replaying: true,
+        pending: [],
+        lastSeq,
+      };
+      addNativeClient(matchId, clientState);
+
+      ws.on("close", () => removeNativeClient(matchId, clientState));
+      ws.on("error", () => removeNativeClient(matchId, clientState));
+
+      const missedBalls = await Ball.find({
+        matchId,
+        seq: { $gt: lastSeq },
+      })
+        .sort({ seq: 1 })
+        .lean();
+
+      let lastDelivered = lastSeq;
+      for (const ball of missedBalls) {
+        sendJson(ws, { type: "ball", ...ball });
+        lastDelivered = Number(ball.seq);
+      }
+
+      const pending = clientState.pending.sort((a, b) => a.seq - b.seq);
+      for (const ball of pending) {
+        if (Number(ball.seq) > lastDelivered) {
+          sendJson(ws, ball);
+          lastDelivered = Number(ball.seq);
+        }
+      }
+
+      clientState.pending = [];
+      clientState.lastSeq = lastDelivered;
+      clientState.replaying = false;
+
+      sendJson(ws, { type: "replay-complete", lastSeq: lastDelivered });
+    } catch (error) {
+      console.error("Native WS connection error:", error.message);
+      if (matchId && clientState) {
+        removeNativeClient(matchId, clientState);
+      }
+      ws.close(1011, "Internal server error");
+    }
+  });
+
   return io;
 };
 
 // Broadcast live cricket balls.
 export const broadcastBall = async (matchId, ball) => {
+  const payload = {
+    type: "ball",
+    ...ball,
+  };
+
+  publishNativeWs(matchId, payload);
+
   if (!io) return;
 
   const room = `match:${matchId}`;
@@ -136,10 +312,7 @@ export const broadcastBall = async (matchId, ball) => {
     }
 
     if (ball.seq > (client.data.lastSeq || 0)) {
-      client.emit("ball", {
-        type: "ball",
-        ...ball,
-      });
+      client.emit("ball", payload);
 
       client.data.lastSeq = ball.seq;
     }
@@ -148,54 +321,74 @@ export const broadcastBall = async (matchId, ball) => {
 
 // Broadcast approved chat messages.
 export const broadcastChat = (matchId, message) => {
-  if (!io) return;
-
-  io.to(`match:${matchId}`).emit("chat", {
+  const payload = {
     type: "chat",
     ...message,
-  });
+  };
+
+  publishNativeWs(matchId, payload);
+
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("chat", payload);
 };
 
 export const broadcastCommentary = (matchId, data) => {
-  if (!io) return;
-
-  io.to(`match:${matchId}`).emit("commentary", {
+  const payload = {
     type: "commentary",
     ...data,
-  });
+  };
+
+  publishNativeWs(matchId, payload);
+
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("commentary", payload);
 };
 
 // Broadcast match metadata / innings switch / status changes.
 export const broadcastMatchUpdate = (matchId, matchSummary) => {
-  if (!io) return;
-
-  io.to(`match:${matchId}`).emit("match-updated", {
+  const payload = {
     type: "match-updated",
     matchId,
     ...matchSummary,
-  });
+  };
+
+  publishNativeWs(matchId, payload);
+
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("match-updated", payload);
 };
 
 // Broadcast when predictions for an over finish scoring.
 export const broadcastOverScored = (matchId, payload) => {
-  if (!io) return;
-
-  io.to(`match:${matchId}`).emit("over-scored", {
+  const message = {
     type: "over-scored",
     matchId,
     ...payload,
-  });
+  };
+
+  publishNativeWs(matchId, message);
+
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("over-scored", message);
 };
 
 // Broadcast AI innings summary with 3 highlights when an innings concludes.
 export const broadcastInningsSummary = (matchId, summary) => {
-  if (!io) return;
-
-  io.to(`match:${matchId}`).emit("innings-summary", {
+  const message = {
     type: "innings-summary",
     matchId,
     summary,
-  });
+  };
+
+  publishNativeWs(matchId, message);
+
+  if (!io) return;
+
+  io.to(`match:${matchId}`).emit("innings-summary", message);
 };
 
 // Acquire distributed simulator lock.

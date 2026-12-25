@@ -16,6 +16,7 @@ import chatRoutes from "./routes/chatRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
 import predictionRoutes from "./routes/predictionRoutes.js";
+import pushRoutes from "./routes/pushRoutes.js";
 import { getGlobalLeaderboard } from "./controllers/predictionController.js";
 import { getTeamPlayers, getBowlersForTeam } from "./utils/cricketHelpers.js";
 
@@ -56,6 +57,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
 app.use("/api/matches", predictionRoutes);
 app.use("/api/matches", chatRoutes);
+app.use("/api/push", pushRoutes);
 
 // Create demo match if it doesn't exist.
 const initializeDemoMatch = async () => {
