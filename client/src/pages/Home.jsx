@@ -2,17 +2,33 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
-  Trophy,
-  Sparkles,
-  MessageSquare,
-  RefreshCw,
-  Search,
+  ChevronLeft,
   ChevronRight,
   Radio,
+  RefreshCw,
+  Search,
+  Trophy,
 } from "lucide-react";
 import { getMatchesApi, getErrorMessage } from "../services/api";
 import MatchCard from "../components/MatchCard";
 import TeamAvatar from "../components/TeamAvatar";
+import cricketHero from "../assets/cricket-hero.jpg";
+
+function getWeekStrip(anchorDate) {
+  const start = new Date(anchorDate);
+  start.setDate(start.getDate() - start.getDay());
+  const labels = ["S", "M", "T", "W", "T", "F", "S"];
+  return labels.map((label, idx) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + idx);
+    return {
+      key: d.toISOString().slice(0, 10),
+      label,
+      day: d.getDate(),
+      date: d,
+    };
+  });
+}
 
 export default function Home() {
   const [matches, setMatches] = useState([]);
@@ -21,6 +37,10 @@ export default function Home() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [weekAnchor, setWeekAnchor] = useState(() => new Date());
+  const [selectedDayKey, setSelectedDayKey] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
 
   const fetchMatches = useCallback(async (isManual = false) => {
     try {
@@ -50,10 +70,21 @@ export default function Home() {
     };
   }, [fetchMatches]);
 
-  const liveCount = useMemo(
-    () => matches.filter((m) => m.status === "live").length,
-    [matches]
+  const weekDays = useMemo(() => getWeekStrip(weekAnchor), [weekAnchor]);
+  const monthLabel = useMemo(
+    () =>
+      weekAnchor.toLocaleDateString("en-US", {
+        month: "long",
+        year: "numeric",
+      }),
+    [weekAnchor]
   );
+
+  const shiftWeek = (delta) => {
+    const next = new Date(weekAnchor);
+    next.setDate(next.getDate() + delta * 7);
+    setWeekAnchor(next);
+  };
 
   const featuredMatch = useMemo(
     () => matches.find((m) => m.status === "live") || matches[0] || null,
@@ -75,264 +106,324 @@ export default function Home() {
 
   const featuredIsSecond = (featuredMatch?.innings || 1) === 2;
   const featuredScore = featuredMatch?.score || {};
-  const featuredBatting = featuredIsSecond
-    ? featuredMatch?.team2
-    : featuredMatch?.team1;
-  const featuredBowling = featuredIsSecond
-    ? featuredMatch?.team1
-    : featuredMatch?.team2;
+  const featuredInn1 =
+    featuredMatch?.innings1Score || (featuredIsSecond ? null : featuredScore);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8">
-      {/* Compact Phone-First Featured Match Hero */}
-      {featuredMatch && !loading ? (
-        <Link
-          to={`/match/${encodeURIComponent(featuredMatch.matchId)}`}
-          className="group relative block overflow-hidden rounded-3xl border border-white/[0.1] bg-gradient-to-br from-[#101c2e] via-[#0d1522] to-[#081918] p-5 shadow-2xl transition active:scale-[0.995] sm:p-8"
-        >
-          <div className="pointer-events-none absolute -top-20 -right-16 h-60 w-60 rounded-full bg-emerald-400/15 blur-3xl" />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400" />
+    <main className="mx-auto max-w-7xl md:px-6 md:py-6">
+      {/* Split Stadium Showcase on Desktop / Stacked Full-Bleed Reference Layout on Mobile */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        {/* LEFT COLUMN — Mirrors Screen 1 of Reference Image */}
+        <section className="relative overflow-hidden bg-[#061a14] md:rounded-[32px] md:border md:border-[#72b296]/20 md:shadow-2xl lg:col-span-5">
+          {/* Dramatic Batsman Hero */}
+          <div className="relative h-[430px] w-full overflow-hidden sm:h-[470px]">
+            <img
+              src={cricketHero}
+              alt="Cricket batsman swinging under stadium floodlights"
+              className="h-full w-full object-cover object-top"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#061a14] via-[#061a14]/35 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#061a14]/80 via-transparent to-transparent" />
 
-          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {featuredMatch.status === "live" ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-rose-300 uppercase">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-rose-500" />
-                    </span>
-                    Featured Live
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-slate-300 uppercase">
-                    Recent Match
-                  </span>
-                )}
-                <span className="font-mono text-[11px] text-slate-400">
-                  #{featuredMatch.matchId} · Inn {featuredMatch.innings || 1} of 2
-                </span>
-              </div>
+            {/* Mobile Top Mini Brand */}
+            <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-4 md:hidden">
+              <span className="flex items-center gap-1.5 font-display text-xl font-extrabold tracking-wide text-white uppercase italic drop-shadow">
+                <Activity size={17} className="text-[#f2c96b]" />
+                KRIK<span className="text-[#f2c96b]">BUZZ</span>
+              </span>
+              <span className="gold-pill inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#061a14]" />
+                Live
+              </span>
+            </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:justify-start sm:gap-8">
-                <div className="flex items-center gap-3">
-                  <TeamAvatar name={featuredBatting} size="lg" />
-                  <div>
-                    <p className="font-display text-lg font-bold text-white sm:text-2xl">
-                      {featuredBatting}
+            {/* Bold Italic Headline + Gold-Outlined Pill */}
+            <div className="absolute inset-x-0 bottom-5 px-5 sm:px-6">
+              <h1 className="font-display text-6xl leading-[0.88] font-extrabold tracking-tight text-white uppercase italic drop-shadow-lg sm:text-7xl">
+                CRICKET
+              </h1>
+              <Link
+                to={
+                  featuredMatch
+                    ? `/match/${encodeURIComponent(featuredMatch.matchId)}`
+                    : "/match/demo"
+                }
+                className="gold-outline-pill mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-sm font-bold tracking-wider uppercase backdrop-blur-sm transition hover:border-[#f2c96b] hover:bg-[#0c2a21]/90"
+              >
+                <Trophy size={15} className="text-[#f2c96b]" />
+                {featuredMatch ? `KPL · #${featuredMatch.matchId}` : "KPL Live"}
+                <ChevronRight size={15} className="text-[#f2c96b]" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Featured Match Card Docked Underneath Hero (Exact Reference Pattern) */}
+          <div className="relative z-10 -mt-2 px-4 pb-5 sm:px-6">
+            {loading ? (
+              <div className="skeleton h-48 rounded-3xl" />
+            ) : featuredMatch ? (
+              <Link
+                to={`/match/${encodeURIComponent(featuredMatch.matchId)}`}
+                className="stadium-card block rounded-3xl p-4 transition hover:border-[#f2c96b]/50 sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+                    <TeamAvatar name={featuredMatch.team1} size="lg" />
+                    <p className="mt-2 w-full truncate font-display text-lg font-extrabold text-white uppercase">
+                      {featuredMatch.team1}
                     </p>
-                    <p className="text-xs font-medium text-emerald-400">
-                      vs {featuredBowling}
+                  </div>
+
+                  <div className="flex shrink-0 flex-col items-center px-1">
+                    <span className="font-display text-xs font-bold tracking-[0.22em] text-[#7fa093] uppercase">
+                      VS
+                    </span>
+                    <p className="mt-1 font-score text-2xl font-extrabold text-[#f2c96b] tabular-nums">
+                      {featuredScore.runs ?? featuredMatch.totalRuns ?? 0}/
+                      {featuredScore.wickets ?? featuredMatch.wickets ?? 0}
+                    </p>
+                  </div>
+
+                  <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+                    <TeamAvatar name={featuredMatch.team2} size="lg" />
+                    <p className="mt-2 w-full truncate font-display text-lg font-extrabold text-white uppercase">
+                      {featuredMatch.team2}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-right sm:text-left">
-                  <p className="font-score text-4xl leading-none font-bold text-white sm:text-5xl">
-                    {featuredScore.runs ?? featuredMatch.totalRuns ?? 0}
-                    <span className="text-slate-500">/</span>
-                    {featuredScore.wickets ?? featuredMatch.wickets ?? 0}
-                  </p>
-                  <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
-                    ({featuredScore.overs ?? "0.0"}/{featuredMatch.maxOvers || 20} ov) · RR{" "}
-                    <span className="text-emerald-300">
+                {/* 3-Column Metrics Strip mirroring reference 1.65 / 2.80 / 2.35 */}
+                <div className="mt-4 grid grid-cols-3 divide-x divide-[#72b296]/20 border-y border-[#72b296]/15 py-3 text-center">
+                  <div>
+                    <p className="text-[11px] font-medium text-[#98b4a8]">
+                      Run Rate
+                    </p>
+                    <p className="mt-0.5 font-score text-2xl font-extrabold text-white tabular-nums">
                       {Number(featuredScore.runRate || 0).toFixed(2)}
-                    </span>
-                  </p>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#98b4a8]">
+                      Over
+                    </p>
+                    <p className="mt-0.5 font-score text-2xl font-extrabold text-[#f2c96b] tabular-nums">
+                      {featuredScore.overs ?? "0.0"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#98b4a8]">
+                      {featuredIsSecond && featuredMatch.target
+                        ? "Target"
+                        : "1st Inn"}
+                    </p>
+                    <p className="mt-0.5 font-score text-2xl font-extrabold text-white tabular-nums">
+                      {featuredIsSecond && featuredMatch.target
+                        ? featuredMatch.target
+                        : featuredInn1?.runs ?? featuredScore.runs ?? 0}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              {featuredMatch.result ? (
-                <p className="mt-3 text-xs font-semibold text-amber-200 sm:text-sm">
-                  {featuredMatch.result}
-                </p>
-              ) : featuredIsSecond && featuredMatch.requiredRuns !== null ? (
-                <p className="mt-3 text-xs font-semibold text-sky-200 sm:text-sm">
-                  Target {featuredMatch.target} · Need {featuredMatch.requiredRuns} from{" "}
-                  {featuredMatch.ballsRemaining} balls
-                </p>
-              ) : (
-                <p className="mt-3 text-xs text-slate-300 sm:text-sm">
-                  Ball-by-ball AI commentary, live over predictions & moderated fan chat.
-                </p>
+                <div className="mt-3 flex items-center justify-between gap-2 text-xs text-[#98b4a8]">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f2c96b]" />
+                    <span className="truncate">
+                      {featuredMatch.result
+                        ? featuredMatch.result
+                        : featuredMatch.status === "live"
+                        ? `Live · Innings ${featuredMatch.innings || 1} of 2 · ${featuredMatch.maxOvers || 20} overs`
+                        : "Match completed"}
+                    </span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-[#f2c96b]">
+                    Watch
+                    <ChevronRight size={14} />
+                  </span>
+                </div>
+              </Link>
+            ) : (
+              <div className="stadium-card rounded-3xl p-6 text-center text-sm text-[#98b4a8]">
+                No matches available yet.
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN — Mirrors Screen 2 Calendar + MATCH SCHEDULE */}
+        <section id="schedule" className="px-4 pt-2 pb-6 sm:px-0 lg:col-span-7 lg:pt-0">
+          {/* Calendar Strip Header */}
+          <div className="stadium-card rounded-3xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => shiftWeek(-1)}
+                aria-label="Previous week"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#113429] text-[#d5e3dc] transition hover:bg-[#184839] hover:text-white"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <span className="font-display text-xl font-bold tracking-wide text-white uppercase">
+                {monthLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => shiftWeek(1)}
+                aria-label="Next week"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#113429] text-[#d5e3dc] transition hover:bg-[#184839] hover:text-white"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-7 gap-1 text-center">
+              {weekDays.map((item) => {
+                const active = item.key === selectedDayKey;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setSelectedDayKey(item.key)}
+                    className={`flex flex-col items-center justify-center gap-1 rounded-full py-2 transition ${
+                      active
+                        ? "border-2 border-[#f2c96b] bg-[#143d30] text-white shadow-lg shadow-[#f2c96b]/15"
+                        : "text-[#98b4a8] hover:bg-[#103227] hover:text-white"
+                    }`}
+                  >
+                    <span className="text-[11px] font-semibold">{item.label}</span>
+                    <span
+                      className={`font-display text-base font-extrabold tabular-nums ${
+                        active ? "text-[#f2c96b]" : "text-white"
+                      }`}
+                    >
+                      {item.day}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* MATCH SCHEDULE Header + Gold Live Pill */}
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="font-display text-4xl leading-none font-extrabold tracking-wide text-white uppercase">
+                Match Schedule
+              </h2>
+              {featuredMatch?.status === "live" && (
+                <Link
+                  to={`/match/${encodeURIComponent(featuredMatch.matchId)}`}
+                  className="gold-pill mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold tracking-wide transition hover:brightness-105"
+                >
+                  <Radio size={13} />
+                  Live — Over {featuredMatch.currentOver || 1}.
+                  {featuredMatch.legalBallsInOver || 0}
+                </Link>
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] pt-4 lg:flex-col lg:items-end lg:border-t-0 lg:pt-0">
-              <div className="flex items-center gap-4 text-xs lg:gap-5">
-                <div>
-                  <p className="text-[10px] tracking-wider text-slate-400 uppercase">
-                    Live Now
-                  </p>
-                  <p className="font-score text-xl font-bold text-emerald-400">
-                    {liveCount}
-                  </p>
-                </div>
-                <div className="h-7 w-px bg-white/[0.1]" />
-                <div>
-                  <p className="text-[10px] tracking-wider text-slate-400 uppercase">
-                    Matches
-                  </p>
-                  <p className="font-score text-xl font-bold text-white">
-                    {matches.length}
-                  </p>
-                </div>
-              </div>
-
-              <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-emerald-400 px-4 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition group-hover:bg-emerald-300 sm:px-5 sm:text-sm">
-                <Radio size={14} />
-                Open Match
-                <ChevronRight size={15} />
-              </span>
-            </div>
-          </div>
-        </Link>
-      ) : loading ? (
-        <div className="skeleton h-48 rounded-3xl" />
-      ) : null}
-
-      {/* Match Centre Listing */}
-      <section className="mt-6 sm:mt-8">
-        <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center justify-between">
-            <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
-              Matches
-            </h1>
             <button
               type="button"
               onClick={() => fetchMatches(true)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#0f1520] px-3 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400/40 sm:hidden"
-              aria-label="Refresh matches"
+              className="inline-flex min-h-[38px] w-fit items-center gap-1.5 rounded-full border border-[#f2c96b]/35 bg-[#0c261e] px-3.5 text-xs font-semibold text-[#f2c96b] transition hover:border-[#f2c96b]"
             >
               <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
-              Sync
+              Refresh
             </button>
           </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative flex-1 sm:flex-none">
+          {/* Search & Filter Controls */}
+          <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
               <Search
                 size={15}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[#7fa093]"
               />
               <input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search team or match ID..."
-                className="min-h-[42px] w-full rounded-full border border-white/[0.08] bg-[#0f1520] pr-4 pl-10 text-sm text-white placeholder-slate-500 outline-none transition focus:border-emerald-400 sm:w-56"
+                className="min-h-[42px] w-full rounded-full border border-[#72b296]/25 bg-[#0c261e] pr-4 pl-10 text-sm text-white placeholder-[#698b7d] outline-none transition focus:border-[#f2c96b]"
               />
             </div>
+            <div className="flex w-fit rounded-full border border-[#72b296]/20 bg-[#0c261e] p-1">
+              {["all", "live", "completed"].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setFilter(tab)}
+                  className={`min-h-[34px] rounded-full px-3.5 text-xs font-bold capitalize transition ${
+                    filter === tab
+                      ? "bg-white text-[#061a14] shadow"
+                      : "text-[#98b4a8] hover:text-white"
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-              <div className="flex rounded-full border border-white/[0.08] bg-[#0f1520] p-1">
-                {["all", "live", "completed"].map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setFilter(tab)}
-                    className={`min-h-[34px] rounded-full px-3.5 text-xs font-semibold capitalize transition ${
-                      filter === tab
-                        ? "bg-emerald-400 text-slate-950"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    {tab}
-                  </button>
+          {/* Matches List */}
+          <div className="mt-4">
+            {loading ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="skeleton h-20 rounded-2xl" />
                 ))}
               </div>
+            ) : error ? (
+              <div className="rounded-2xl border border-rose-500/35 bg-rose-500/15 p-6 text-center">
+                <p className="text-sm font-medium text-rose-200">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => fetchMatches(true)}
+                  className="gold-pill mt-4 inline-flex min-h-[40px] items-center rounded-full px-5 text-xs font-bold"
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : filteredMatches.length === 0 ? (
+              <div className="stadium-card rounded-3xl border-dashed px-6 py-12 text-center">
+                <Activity size={28} className="mx-auto mb-2.5 text-[#5c7c6f]" />
+                <p className="font-semibold text-white">No matches found</p>
+                <p className="mt-1 text-xs text-[#87a699]">
+                  {matches.length === 0
+                    ? "Create your first match in the Admin Studio."
+                    : "Try clearing the search query or switching tabs."}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Primary Match Cards Grid */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {filteredMatches.slice(0, 2).map((match) => (
+                    <MatchCard key={match._id || match.matchId} match={match} />
+                  ))}
+                </div>
 
-              <button
-                type="button"
-                onClick={() => fetchMatches(true)}
-                className="hidden min-h-[42px] items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#0f1520] px-4 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400/40 sm:inline-flex"
-              >
-                <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
-                Refresh
-              </button>
-            </div>
+                {/* Additional Matches in Reference Compact "Upcoming" Row Style */}
+                {filteredMatches.length > 2 && (
+                  <div className="pt-2">
+                    <h3 className="mb-2.5 font-display text-xl font-bold text-white uppercase">
+                      More Matches
+                    </h3>
+                    <div className="space-y-2.5">
+                      {filteredMatches.slice(2).map((match) => (
+                        <MatchCard
+                          key={match._id || match.matchId}
+                          match={match}
+                          compact
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-
-        {loading ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="skeleton h-52 rounded-2xl" />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-6 text-center">
-            <p className="text-sm font-medium text-rose-200">{error}</p>
-            <button
-              type="button"
-              onClick={() => fetchMatches(true)}
-              className="mt-4 inline-flex min-h-[42px] items-center rounded-full bg-rose-500/20 px-5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/30"
-            >
-              Try Again
-            </button>
-          </div>
-        ) : filteredMatches.length === 0 ? (
-          <div className="surface-card rounded-2xl border-dashed px-6 py-12 text-center">
-            <Activity size={28} className="mx-auto mb-3 text-slate-600" />
-            <p className="font-semibold text-slate-200">No matches found</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {matches.length === 0
-                ? "Create your first match in the Admin Studio."
-                : "Try clearing the search query or switching tabs."}
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-3.5 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredMatches.map((match) => (
-              <MatchCard key={match._id || match.matchId} match={match} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Feature Strip (compact 2x2 on phones, 4-col on desktop) */}
-      <section className="mt-8 grid grid-cols-2 gap-3 sm:mt-12 sm:gap-4 lg:grid-cols-4">
-        {[
-          {
-            icon: Activity,
-            title: "Zero-Miss Replay",
-            text: "Instant WS sequence replay on reconnect.",
-            color: "text-emerald-400 bg-emerald-400/15",
-          },
-          {
-            icon: Trophy,
-            title: "Over Predictions",
-            text: "Pick 0–5, 6–10, or 11+ & climb ranks.",
-            color: "text-amber-400 bg-amber-400/15",
-          },
-          {
-            icon: Sparkles,
-            title: "AI Commentary",
-            text: "Grounded ball notes, voice Q&A & highlights.",
-            color: "text-sky-400 bg-sky-400/15",
-          },
-          {
-            icon: MessageSquare,
-            title: "Moderated Chat",
-            text: "Realtime crowd banter with AI safety.",
-            color: "text-violet-400 bg-violet-400/15",
-          },
-        ].map(({ icon: Icon, title, text, color }) => (
-          <div key={title} className="surface-card rounded-2xl p-4 sm:p-5">
-            <div
-              className={`mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl ${color}`}
-            >
-              <Icon size={18} />
-            </div>
-            <h2 className="font-display text-sm font-bold text-white sm:text-base">
-              {title}
-            </h2>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400 sm:text-xs">
-              {text}
-            </p>
-          </div>
-        ))}
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

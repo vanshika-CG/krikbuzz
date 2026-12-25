@@ -6,23 +6,23 @@ const ToastContext = createContext(null);
 const STYLES = {
   success: {
     icon: CheckCircle2,
-    classes: "border-emerald-500/40 bg-[#0c1d1c]/95 text-emerald-100",
-    iconClass: "text-emerald-400",
+    classes: "border-[#f2c96b]/45 bg-[#0c261e]/95 text-[#fff6dc]",
+    iconClass: "text-[#f2c96b]",
   },
   error: {
     icon: AlertTriangle,
-    classes: "border-red-500/40 bg-[#221017]/95 text-red-100",
-    iconClass: "text-red-400",
+    classes: "border-rose-500/45 bg-[#241118]/95 text-rose-100",
+    iconClass: "text-rose-400",
   },
   wicket: {
     icon: Flame,
-    classes: "border-rose-500/50 bg-[#290f18]/95 text-rose-100",
-    iconClass: "text-rose-400",
+    classes: "border-rose-400/60 bg-[#2d1019]/95 text-rose-100",
+    iconClass: "text-rose-300",
   },
   info: {
     icon: Info,
-    classes: "border-sky-500/40 bg-[#0d1a2c]/95 text-sky-100",
-    iconClass: "text-sky-400",
+    classes: "border-[#72b296]/40 bg-[#0d2d23]/95 text-[#e4efe9]",
+    iconClass: "text-[#f2c96b]",
   },
 };
 
@@ -49,7 +49,7 @@ export function ToastProvider({ children }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-4 bottom-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2.5"
+        className="pointer-events-none fixed right-4 bottom-24 z-[80] flex w-[min(92vw,360px)] flex-col gap-2.5 md:bottom-5"
       >
         {toasts.map((toast) => {
           const cfg = STYLES[toast.type] || STYLES.info;
