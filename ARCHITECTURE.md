@@ -335,7 +335,6 @@ At high concurrency, WebSocket connection management, event fan-out, network ban
 
 Potential future enhancements include:
 
-- Push notifications for wickets.
 - Improved offline scorecard support.
 - Voice-based Ask the Match.
 - More efficient AI processing.
